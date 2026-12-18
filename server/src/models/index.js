@@ -1,0 +1,8 @@
+export { User } from './User.js'
+export { Movie } from './Movie.js'
+export { VideoAsset } from './VideoAsset.js'
+export { Watchlist } from './Watchlist.js'
+export { WatchHistory } from './WatchHistory.js'
+export { Review } from './Review.js'
+export { Category } from './Category.js'
+export { UploadLog } from './UploadLog.js'

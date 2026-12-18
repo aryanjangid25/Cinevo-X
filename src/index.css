@@ -1,0 +1,30 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #0b0a10;
+  --color-surface: #15131d;
+  --color-raised: #201d2b;
+  --color-line: #2e2a3d;
+  --color-muted: #a7a2b8;
+  --color-cream: #f6f2ea;
+  --color-amber: #ffb547;
+  --color-ember: #ff6a3d;
+  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body { @apply bg-ink text-cream font-sans antialiased; }
+  h1, h2, h3 { @apply font-display tracking-tight; }
+  a, button, input, select { @apply outline-offset-2 focus-visible:outline-2 focus-visible:outline-amber; }
+  button:not(:disabled), select { cursor: pointer; }
+}
+
+@utility container-page { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
