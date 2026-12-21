@@ -1,37 +1,99 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { api, isAbort } from '../lib/api'
+import { useAuth } from './AuthContext'
+import { useToast } from './ToastContext'
 
-// v2 stores small movie snapshots (not just ids) so My List can render without
-// re-fetching every title. The v1 key held ids of the Phase 1 fictional samples.
-const KEY = 'cineverse:my-list:v2'
+// My List lives in MongoDB, per account. This context only mirrors *which movies are saved* (a set of TMDB ids)
+// so every card can show the right button state; the list itself is loaded by the My List page.
+const EMPTY = new Set()
 const MyListContext = createContext(null)
 
-const snapshot = (m) => ({
-  id: m.id, title: m.title, overview: m.overview ?? '', posterPath: m.posterPath ?? null, backdropPath: m.backdropPath ?? null,
-  releaseDate: m.releaseDate ?? null, year: m.year ?? null, rating: m.rating ?? 0, voteCount: m.voteCount ?? 0, genres: m.genres ?? [],
-})
+// Before accounts existed, My List was kept in this browser (Phase 2-3). Those saves are copied into the
+// account the first time someone signs in, then the old copy is removed.
+const LEGACY_KEY = 'cineverse:my-list:v2'
+const IMPORT_LIMIT = 50
 
-// Local to this browser until a later phase adds accounts.
-const load = () => {
+function readLegacyIds() {
   try {
-    const value = JSON.parse(localStorage.getItem(KEY))
-    return Array.isArray(value) ? value.filter((m) => Number.isInteger(m?.id) && typeof m?.title === 'string') : []
+    const value = JSON.parse(localStorage.getItem(LEGACY_KEY))
+    return Array.isArray(value) ? value.map((m) => m?.id).filter(Number.isInteger).slice(0, IMPORT_LIMIT) : []
   } catch {
     return []
   }
 }
 
 export function MyListProvider({ children }) {
-  const [items, setItems] = useState(load)
+  const { user } = useAuth()
+  const userId = user?.id ?? null
+  const { notify } = useToast()
+  const [loaded, setLoaded] = useState({ userId: null, ids: EMPTY })
+  const pending = useRef(new Set()) // ids with a request in flight: ignore double clicks
+  const latest = useRef(EMPTY)
 
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(items)) } catch { /* storage unavailable */ }
-  }, [items])
+    if (!userId) return undefined
+    const controller = new AbortController()
+    ;(async () => {
+      const legacy = readLegacyIds()
+      if (legacy.length) {
+        try {
+          const { added } = await api('/watchlist/import', { method: 'POST', body: { tmdbIds: legacy }, signal: controller.signal })
+          try { localStorage.removeItem(LEGACY_KEY) } catch { /* storage unavailable */ }
+          if (added) notify(`${added} saved ${added === 1 ? 'movie was' : 'movies were'} moved from this browser to your account.`)
+        } catch (err) {
+          if (isAbort(err)) return
+          // Keep the old copy so the next visit tries again; the list itself still loads below.
+        }
+      }
+      try {
+        const { tmdbIds } = await api('/watchlist/ids', { signal: controller.signal })
+        setLoaded({ userId, ids: new Set(tmdbIds) })
+      } catch (err) {
+        if (!isAbort(err)) setLoaded({ userId, ids: EMPTY }) // buttons still work; saved state just starts empty
+      }
+    })()
+    return () => controller.abort()
+  }, [userId, notify])
 
-  const toggle = useCallback((movie) => setItems((list) => (
-    list.some((m) => m.id === movie.id) ? list.filter((m) => m.id !== movie.id) : [snapshot(movie), ...list]
-  )), [])
+  // Another account's ids must never show for this one, even for a render.
+  const ids = loaded.userId === userId ? loaded.ids : EMPTY
+  useEffect(() => { latest.current = ids })
 
-  const value = useMemo(() => ({ items, ids: items.map((m) => m.id), toggle }), [items, toggle])
+  const setSaved = useCallback((id, saved) => setLoaded((cur) => {
+    if (cur.userId !== userId) return cur
+    const next = new Set(cur.ids)
+    if (saved) next.add(id)
+    else next.delete(id)
+    return { ...cur, ids: next }
+  }), [userId])
+
+  // Optimistic: the button flips at once and is rolled back (with a message) if the server refuses.
+  const toggle = useCallback(async (movie) => {
+    if (!userId || pending.current.has(movie.id)) return
+    const wasSaved = latest.current.has(movie.id)
+    pending.current.add(movie.id)
+    setSaved(movie.id, !wasSaved)
+    try {
+      if (wasSaved) {
+        try { await api(`/watchlist/${movie.id}`, { method: 'DELETE' }) } catch (err) { if (err.status !== 404) throw err } // already gone: same outcome
+      } else {
+        await api('/watchlist', { method: 'POST', body: { tmdbId: movie.id } })
+      }
+      notify(wasSaved ? `Removed “${movie.title}” from My List.` : `Added “${movie.title}” to My List.`)
+    } catch (err) {
+      setSaved(movie.id, wasSaved)
+      notify(err.status === 401 ? 'Your session has expired. Please sign in again.' : err.message, { type: 'error' })
+    } finally {
+      pending.current.delete(movie.id)
+    }
+  }, [userId, setSaved, notify])
+
+  const value = useMemo(() => ({
+    has: (id) => ids.has(id),
+    count: ids.size,
+    ready: loaded.userId === userId,
+    toggle,
+  }), [ids, loaded.userId, userId, toggle])
   return <MyListContext value={value}>{children}</MyListContext>
 }
 

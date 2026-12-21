@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 
 // Native <dialog> gives focus trapping, Escape to close and focus return.
-export default function Modal({ open, onClose, title, children }) {
+const WIDTHS = { md: 'w-[min(92vw,40rem)]', lg: 'w-[min(94vw,56rem)]' }
+
+export default function Modal({ open, onClose, title, size = 'md', children }) {
   const ref = useRef(null)
 
   useEffect(() => {
@@ -22,7 +24,7 @@ export default function Modal({ open, onClose, title, children }) {
       aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose() }}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto w-[min(92vw,40rem)] rounded-2xl border border-line bg-surface p-0 text-cream backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+      className={`m-auto max-h-[92dvh] ${WIDTHS[size]} overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-cream backdrop:bg-black/70 backdrop:backdrop-blur-sm`}
     >
       {open && (
         <div className="p-5 sm:p-6">

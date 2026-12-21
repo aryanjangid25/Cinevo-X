@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { HttpError } from '../utils/httpError.js'
+import { discoverMovies } from '../tmdb/discover.js'
 import { MAX_PAGE, normalizeDetails, normalizeImageConfig, normalizePage } from '../tmdb/normalize.js'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -65,6 +66,12 @@ export function createMoviesRouter({ tmdb, config }) {
       genreMap(),
     ])
     send(res, normalizePage(raw, genres))
+  })
+
+  // Search + filters + sort in one endpoint (?q=&genre=&year=&sort=popularity|rating|newest|relevance&page=).
+  // `q` is optional: without it this browses the whole catalogue with the chosen filters.
+  router.get('/discover', async (req, res) => {
+    send(res, await discoverMovies(tmdb, genreMap, req.query, region))
   })
 
   router.get('/:id/similar', async (req, res) => {

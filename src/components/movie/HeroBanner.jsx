@@ -6,7 +6,7 @@ import MovieMeta from './MovieMeta'
 import Button from '../ui/Button'
 import TmdbImage from '../ui/TmdbImage'
 
-export default function HeroBanner({ movies }) {
+export default function HeroBanner({ movies, label = 'Trending this week' }) {
   const [index, setIndex] = useState(0)
   const movie = movies[index]
 
@@ -20,7 +20,7 @@ export default function HeroBanner({ movies }) {
       <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/60 to-transparent" />
       <div className="container-page relative grid min-h-[32rem] items-end gap-8 pb-10 pt-24 md:grid-cols-[1fr_auto] md:items-center lg:min-h-[38rem]">
         <div key={movie.id} className="max-w-2xl animate-[rise_.5s_ease-out]">
-          <p className="mb-3 text-sm font-bold uppercase tracking-wider text-amber">Trending this week</p>
+          <p className="mb-3 text-sm font-bold uppercase tracking-wider text-amber">{label}</p>
           <h1 className="text-4xl font-extrabold leading-[1.02] sm:text-6xl lg:text-7xl">{movie.title}</h1>
           <MovieMeta movie={movie} className="mt-4 text-cream/80!" />
           <p className="mt-4 line-clamp-3 max-w-xl leading-relaxed text-cream/85">{movie.overview}</p>

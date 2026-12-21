@@ -36,6 +36,8 @@ const userSchema = new mongoose.Schema(
   { timestamps: true },
 )
 
+userSchema.index({ createdAt: -1 })
+userSchema.index({ lastLoginAt: -1 })
 cleanJson(userSchema, ['passwordHash', 'tokenVersion', 'passwordResetTokenHash', 'passwordResetExpiresAt'])
 
 export const User = mongoose.models.User || mongoose.model('User', userSchema)

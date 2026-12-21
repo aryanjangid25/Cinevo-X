@@ -1,7 +1,7 @@
 {
   "name": "cineverse",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.9.0",
   "type": "module",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
@@ -13,7 +13,11 @@
     "lint": "oxlint src",
     "dev:server": "npm --prefix server run dev",
     "test:server": "npm --prefix server test",
-    "install:all": "npm install && npm --prefix server install"
+    "install:all": "npm install && npm --prefix server install",
+    "test:client": "node --test \"src/lib/*.test.js\" \"scripts/*.test.js\"",
+    "test": "npm run test:client && npm run test:server",
+    "e2e:harness": "node server/test/e2e/harness.mjs",
+    "e2e": "python3 server/test/e2e/playback.e2e.py"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",

@@ -3,3 +3,11 @@ dist
 .env
 .env.*
 !.env.example
+*.whl
+
+# local tooling
+*.log
+*.pem
+.DS_Store
+coverage
+.vercel

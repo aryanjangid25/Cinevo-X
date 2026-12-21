@@ -22,18 +22,30 @@ function Sentinel({ onVisible, trigger }) {
   return <div ref={setNode} aria-hidden="true" className="h-px" />
 }
 
-export default function InfiniteMovieGrid({ path, params, empty, summary }) {
-  const { items, total, initialLoading, loadingMore, error, hasMore, loadMore, retry } = useInfiniteMovies(path, params)
+// Optional props:
+//   map       converts each fetched item to a movie (see useInfiniteMovies)
+//   filter    hides items client-side, e.g. movies the person just removed from My List
+//   onRemove  async (movie) => void; shows a remove button on each card. It must throw if the removal failed.
+//   summary   (total) => node shown above the grid
+//   Card      component used for each movie (default MovieCard)
+export default function InfiniteMovieGrid({ path, params, empty, summary, map, filter, onRemove, removeLabel, Card = MovieCard }) {
+  const { items: loaded, total, initialLoading, loadingMore, error, hasMore, loadMore, retry, remove } = useInfiniteMovies(path, params, { map })
+  const items = filter ? loaded.filter(filter) : loaded
+  const handleRemove = onRemove && (async (movie) => {
+    try { await onRemove(movie) } catch { return } // the caller already told the person what went wrong
+    remove(movie.id)
+  })
 
   if (initialLoading) return <MovieGridSkeleton />
-  if (error && !items.length) return <ErrorState error={error} title="Could not load movies" onRetry={retry} />
-  if (!items.length) return empty
+  if (error && !loaded.length) return <ErrorState error={error} title="Could not load movies" onRetry={retry} />
+  // Everything loaded so far may be filtered out while more pages remain: keep paging instead of claiming "empty".
+  if (!items.length && !hasMore && !loadingMore) return empty
 
   return (
     <div>
-      {summary && <p className="mb-4 text-muted" aria-live="polite">{summary(total)}</p>}
+      {summary && <div className="mb-4 text-muted" aria-live="polite">{summary(total)}</div>}
       <div className={gridClass}>
-        {items.map((m) => <MovieCard key={m.id} movie={m} />)}
+        {items.map((m) => <Card key={m.id} movie={m} onRemove={handleRemove} removeLabel={removeLabel} />)}
         {loadingMore && Array.from({ length: 6 }, (_, i) => <MovieCardSkeleton key={`s${i}`} />)}
       </div>
       {error && (

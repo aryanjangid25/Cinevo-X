@@ -1,12 +1,18 @@
 import { Link, useParams } from 'react-router-dom'
-import { User } from 'lucide-react'
+import { Captions, History, Play, User } from 'lucide-react'
+import Button from '../components/ui/Button'
+import AvailableBadge from '../components/movie/AvailableBadge'
 import Poster from '../components/movie/Poster'
 import ListButton from '../components/movie/ListButton'
 import MovieMeta from '../components/movie/MovieMeta'
 import MovieRow from '../components/movie/MovieRow'
+import ReviewSection from '../components/review/ReviewSection'
 import ErrorState from '../components/ui/ErrorState'
 import TmdbImage from '../components/ui/TmdbImage'
 import useApi from '../hooks/useApi'
+import useSavedProgress from '../hooks/useSavedProgress'
+import { formatClock, timeAgo } from '../lib/format'
+import { progressFraction, resumePosition } from '../lib/progress'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import NotFound from './NotFound'
 
@@ -38,6 +44,38 @@ function Cast({ cast }) {
         ))}
       </ul>
     </section>
+  )
+}
+
+// "You watched 42%, resume from 42:10" - only shown to a signed-in person who has played this movie.
+function SavedProgress({ movieId }) {
+  const { entry } = useSavedProgress(movieId)
+  if (!entry) return null
+  const percent = Math.round(progressFraction(entry) * 100)
+  const resume = resumePosition(entry)
+  return (
+    <p className="mt-4 flex max-w-xl flex-wrap items-center gap-x-2 gap-y-1 text-sm text-cream/85">
+      <History size={16} className="shrink-0 text-amber" />
+      {entry.completed ? `You finished this ${timeAgo(entry.lastWatchedAt)}.` : `You watched ${percent}% ${timeAgo(entry.lastWatchedAt)}${resume ? `. Resume from ${formatClock(resume)}.` : '.'}`}
+      <Link to="/history" className="font-bold text-amber hover:underline">Watch history</Link>
+    </p>
+  )
+}
+
+// "Watch now" for movies that have an approved, verified video; otherwise an honest "not available yet".
+function WatchActions({ movie }) {
+  const { data } = useApi(`/available/${movie.id}`)
+  const { entry } = useSavedProgress(movie.id)
+  if (!data) return null // still checking: show nothing rather than a wrong message
+  if (!data.available) return <p className="mt-3 text-sm text-muted">This movie cannot be streamed on CineVerse yet. You can still add it to My List.</p>
+  const resume = entry && !entry.completed ? resumePosition(entry) : 0
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <Button to={`/watch/${movie.id}`} size="lg"><Play size={18} fill="currentColor" aria-hidden="true" /> {resume ? `Resume from ${formatClock(resume)}` : 'Watch now'}</Button>
+      <AvailableBadge />
+      <span className="rounded border border-amber/60 px-1.5 py-0.5 text-xs font-bold text-amber" title="Verified video quality">{data.quality}</span>
+      {data.hasSubtitles && <span className="inline-flex items-center gap-1 text-sm text-cream/80"><Captions size={16} aria-hidden="true" /> Subtitles</span>}
+    </div>
   )
 }
 
@@ -79,11 +117,13 @@ export default function MovieDetails() {
               <p className="mb-6 text-sm text-muted">{movie.directors.length > 1 ? 'Directors' : 'Director'}: <span className="font-bold text-cream">{movie.directors.join(', ')}</span></p>
             )}
             <ListButton movie={movie} size="lg" />
-            <p className="mt-3 text-sm text-muted">Playback is not available in this preview.</p>
+            <WatchActions movie={movie} />
+            <SavedProgress movieId={movie.id} />
           </div>
         </div>
       </div>
       {movie.cast.length > 0 && <Cast cast={movie.cast} />}
+      <ReviewSection key={`reviews-${movie.id}`} movie={movie} />
       {/* key resets the row (and its scroll position) when moving between movies */}
       <div className="mt-10"><MovieRow key={movie.id} title="More like this" path={`/movies/${movie.id}/similar`} /></div>
     </>

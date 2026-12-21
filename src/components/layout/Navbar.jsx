@@ -13,7 +13,7 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const { pathname } = useLocation()
   const [lastPath, setLastPath] = useState(pathname)
-  const { ids } = useMyList()
+  const { count } = useMyList()
   const { user, loading } = useAuth()
 
   // Close the mobile menu whenever the route changes
@@ -41,7 +41,7 @@ export default function Navbar() {
   const links = navLinks.map(({ to, label, icon: Icon }) => (
     <NavLink key={to} to={to} end={to === '/'} className={linkClass} onClick={() => setOpen(false)}>
       <Icon size={18} className="lg:hidden" /> {label}
-      {to === '/my-list' && ids.length > 0 && <span className="rounded-full bg-amber px-1.5 text-xs text-ink">{ids.length}</span>}
+      {to === '/my-list' && count > 0 && <span className="rounded-full bg-amber px-1.5 text-xs text-ink" aria-label={`${count} saved`}>{count}</span>}
     </NavLink>
   ))
 

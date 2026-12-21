@@ -30,6 +30,13 @@ if (isDbConfigured(config)) {
   console.warn('⚠ MONGODB_URI is not set. Database routes will return 503 until you add it to server/.env.')
 }
 
+const readyAccounts = config.storage.accounts.filter((a) => a.status === 'ready')
+for (const a of config.storage.accounts.filter((x) => x.status === 'misconfigured')) {
+  console.warn(`⚠ Storage ${a.id} is ignored: ${a.problems.join('; ')}.`)
+}
+if (readyAccounts.length) console.log(`✓ Video storage ready: ${readyAccounts.map((a) => a.id).join(', ')} (strategy: ${config.storage.strategy})`)
+else console.warn('⚠ No S3 storage account is configured (S3_ACCOUNT1_*). Video uploads are disabled; everything else works. See docs/AWS_SETUP.md.')
+
 if (config.auth.jwtSecretIsEphemeral) console.warn('⚠ JWT_SECRET is not set: using a random secret, so every restart signs everyone out. Set JWT_SECRET in server/.env.')
 
 const server = createApp(config).listen(config.port, () => {

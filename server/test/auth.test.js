@@ -374,8 +374,8 @@ describe('authentication (Phase 4)', { skip }, () => {
       assert.doesNotThrow(() => loadConfig({ NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(32) }))
     })
 
-    it('uses Secure + SameSite=None cookies in production (frontend and API on different sites)', async () => {
-      const prod = loadConfig(env({ NODE_ENV: 'production', MONGODB_URI: URI }))
+    it('uses Secure + SameSite=None cookies in production (Vercel and Render are different sites)', async () => {
+      const prod = loadConfig(env({ NODE_ENV: 'production', MONGODB_URI: URI, BCRYPT_ROUNDS: '10' }))
       assert.equal(prod.auth.cookieSecure, true)
       assert.equal(prod.auth.cookieSameSite, 'none')
       const s = await listen(prod)

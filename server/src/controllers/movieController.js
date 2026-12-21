@@ -13,8 +13,8 @@ const SORTS = {
   title: { title: 1, _id: 1 },
 }
 
-// Storage details (bucket, keys) never leave the server for non-admins.
-const projection = (req) => (req.user?.role === 'admin' ? '' : '-videoAssets')
+// Storage details (video record ids) and the approving admin's id never leave the server for non-admins.
+export const projection = (req) => (req.user?.role === 'admin' ? '' : '-videoAssets -availability.approvedBy')
 
 const yearOf = (date) => (date ? new Date(date).getUTCFullYear() : undefined)
 

@@ -1,0 +1,34 @@
+# Render Blueprint: New > Blueprint > pick this repository. Values marked "sync: false" are asked for once
+# in the dashboard and are never stored in Git. S3, SMTP and CloudFront settings are optional: add them later
+# under the service's Environment tab (see docs/DEPLOYMENT.md).
+services:
+  - type: web
+    name: cineverse-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: cineverse
+      - key: TMDB_READ_ACCESS_TOKEN
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+      # The browser reaches the API through Vercel, so the cookie is first-party.
+      - key: COOKIE_SAMESITE
+        value: lax
+      # Number of proxies in front of the API. Check it after deploying: docs/DEPLOYMENT.md, step 5.
+      - key: TRUST_PROXY
+        value: "1"

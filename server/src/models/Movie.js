@@ -24,6 +24,7 @@ const movieSchema = new mongoose.Schema(
     rating: { type: Number, min: 0, max: 10, default: 0 },
     voteCount: { type: Number, min: 0, default: 0 },
     featured: { type: Boolean, default: false },
+    playCount: { type: Number, min: 0, default: 0 }, // times someone pressed play (Phase 7)
 
     // "Available" means a verified, active video exists AND an admin approved it.
     // Large files never live in MongoDB; this only references VideoAsset metadata.
@@ -42,6 +43,7 @@ movieSchema.index({ 'genres.tmdbId': 1 })
 movieSchema.index({ releaseYear: -1 })
 movieSchema.index({ rating: -1 })
 movieSchema.index({ title: 1 })
+movieSchema.index({ playCount: -1 })
 cleanJson(movieSchema)
 
 export const Movie = mongoose.models.Movie || mongoose.model('Movie', movieSchema)

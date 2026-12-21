@@ -39,3 +39,38 @@ export async function removeFromWatchlist(req, res) {
   if (!deletedCount) throw new HttpError(404, 'That movie is not in your list.')
   res.status(204).end()
 }
+
+const IMPORT_CONCURRENCY = 4
+
+// Runs `task` over `items` with at most `limit` in flight; results keep the input order.
+async function mapLimited(items, limit, task) {
+  const out = new Array(items.length)
+  let next = 0
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await task(items[i])
+    }
+  }))
+  return out
+}
+
+// One-time migration of the pre-account, browser-only list. `tmdbIds` is newest-first (as the old list was kept),
+// so entries are inserted oldest-first to preserve that order. Unknown ids are skipped, not fatal.
+export const importWatchlist = (tmdb) => async (req, res) => {
+  const wanted = [...new Set(bodyOf(req).tmdbIds)]
+  const have = new Set((await Watchlist.find({ user: req.user._id, tmdbId: { $in: wanted } }).select('tmdbId')).map((i) => i.tmdbId))
+  const fresh = wanted.filter((id) => !have.has(id))
+
+  const snapshots = await mapLimited(fresh, IMPORT_CONCURRENCY, (id) => resolveMovieSnapshot(tmdb, id).catch(() => null))
+  let added = 0
+  for (const snapshot of snapshots.filter(Boolean).reverse()) {
+    try {
+      await Watchlist.create({ ...snapshot, user: req.user._id })
+      added++
+    } catch (err) {
+      if (err.code !== 11000) throw err // saved by a parallel request in the meantime: fine
+    }
+  }
+  res.json({ added, alreadySaved: have.size, skipped: fresh.length - snapshots.filter(Boolean).length })
+}

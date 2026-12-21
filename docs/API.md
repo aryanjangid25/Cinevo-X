@@ -1,4 +1,4 @@
-# CineVerse API reference (Phase 4)
+# CineVerse API reference (Phase 7)
 
 Base URL: `http://localhost:5000` locally, your Render URL in production. All bodies are JSON.
 
@@ -57,15 +57,62 @@ Movies stored in CineVerse's own database (the ones you can attach videos to).
 Non-admins never receive `videoAssets` (they point at storage).
 
 ## Video assets - `/api/video-assets` (admin only)
-Metadata for videos stored in S3. **No video bytes are stored in MongoDB.** The upload pipeline itself is Phase 6; this registers and manages records.
+Metadata for videos stored in S3. **No video bytes are stored in MongoDB.** Uploads go through `/api/uploads` (below); these endpoints list, register and manage records.
 
 | | Description |
 | --- | --- |
-| `GET /` | List. Filters: `movie`, `status` (`pending\|verified\|failed`), `accountId`. |
+| `GET /` | List. Filters: `movie`, `status` (`pending\|verified\|failed`), `accountId`. Each row also has `movieInfo { id, tmdbId, title, availability }`; verified rows carry `quality`, `durationSeconds`, `media` and `verification.checks/warnings`. |
 | `GET /:id` | One record. |
-| `POST /` | Register a stored file. Required: `movie` (id), `fileName`, `fileSize` (bytes), `storage { accountId, bucket, objectKey, region? }`. Optional: `contentType, quality, durationSeconds, resolution {width,height}, hasAudio`. Starts `pending` and inactive. `accountId`: lowercase letters/digits/`-`/`_`. Object keys may not contain `..` or start with `/`. The same bucket+key can only be registered once (409). |
-| `PATCH /:id` | Update technical fields, plus `verificationStatus` (`pending\|verified\|failed`), `verificationNotes`, `isActive`. Rules: a video can only be **verified** if it has a known `quality` and a `durationSeconds`; only a **verified** video can be **active**; un-verifying deactivates it. If a movie loses its last verified+active video it is automatically set to unavailable. |
-| `DELETE /:id` | Removes the record and the movie's reference. **Does not delete the S3 object yet (Phase 6).** |
+| `POST /` | Register a stored file. Required: `movie` (id), `fileName`, `fileSize` (bytes), `storage { accountId, bucket, objectKey, region? }`. Optional: `contentType`. Starts `pending` and inactive. `accountId`: lowercase letters/digits/`-`/`_`. Object keys may not contain `..` or start with `/`. The same bucket+key can only be registered once (409). `quality`, `durationSeconds`, `resolution` and `hasAudio` are **rejected (400)**: they are results of verification. |
+| `PATCH /:id` | Lifecycle only: `isActive` (on/off; only a **verified** video can be on), `verificationStatus` (`pending\|failed` only, to pull a video back; `"verified"` is rejected, use `/verify`), `verificationNotes`. Un-verifying deactivates. If a movie loses its last verified+active video it is automatically set to unavailable. Quality fields are rejected (400). |
+| `POST /:id/verify` | **Phase 7.** Body `{ allowNoAudio?: boolean }`. Reads the real file through a temporary signed link and checks format/codecs, duration, resolution (-> quality label), audio, range-request support and size (and CloudFront delivery when configured). Always 200 with `{ asset, report: { passed, failures[], warnings[], checks } }` when the file could be examined; a failing file is saved as `failed` with the reason in `verification.notes` and is deactivated (and its movie unpublished if it was the last playable video). 409: still uploading / bucket not configured / already being verified. 503: ffprobe missing or the server is busy (2 checks at once). |
+| `GET /:id/subtitles` | Subtitle tracks (`id, language, label, sizeBytes`; never the text). |
+| `POST /:id/subtitles` | `{ language (en, pt-BR), label, format: "srt"\|"vtt", content }`. SRT is converted to WebVTT. Max 300 KB, 10 tracks per video, one per language+label. |
+| `DELETE /:id/subtitles/:subId` | Remove a track. (Deleting the video removes its subtitles too.) |
+| `DELETE /:id` | Deletes the S3 object, then the record and the movie's reference (see Phase 6 changes below). `?metadataOnly=true` removes only the record. |
+
+**Phase 6 changes.** `POST` checks (when the account is configured on this server) that the bucket is the configured one and the object exists, and stores its real size. `DELETE /:id` removes the S3 object first, then the record; it returns 409 if the bucket is not configured here unless `?metadataOnly=true`, and 502 (record kept) if S3 fails. Records have `upload.status` (`uploading` | `complete`); an uploading video cannot be verified or activated.
+
+## Currently available - `/api/available` (public)
+Movies that can be watched **right now**: availability `available` with an approving admin, **and** a video that finished uploading, is **verified** and switched **on**. Shape is TMDB-like so every movie card works with it.
+
+| | |
+| --- | --- |
+| `GET /` | Paginated. Filters `q`, `genre` (TMDB id), `year`; `sort`: `recent` (default), `rating`, `newest`, `title`. Items: `{ id (TMDB), title, overview, posterPath, backdropPath, releaseDate, year, rating, voteCount, runtime, genres[{id,name}], available: true, quality (verified label), durationSeconds, hasSubtitles }`. Never contains storage details. Cached 30 s. |
+| `GET /ids` | `{ ids: [tmdbId...] }`, used for the *Available* badge on cards. |
+| `GET /:tmdbId` | The same card, or `{ available: false }`. |
+
+## Playback - `/api/playback` (signed-in members)
+| | |
+| --- | --- |
+| `GET /:tmdbId` | 404 unless the movie is available. Returns `{ movieId, title, quality, durationSeconds, mimeType, delivery, url, expiresAt, issuedAt, subtitles[{id,language,label}] }`. `delivery` is `cloudfront` (signed CloudFront URL), `signed` (signed S3 URL) or `proxy` (a path on this API with a short-lived token). The permanent bucket/key is never returned. Not cached (`no-store`). Call again when `expiresAt` passes. |
+| `POST /:tmdbId/play` | 204. Counts one play (call it when the viewer presses play, not when a link is issued). |
+| `GET /:tmdbId/subtitles/:subId` | `text/vtt`. |
+
+## Streaming proxy - `GET\|HEAD /api/stream/:assetId?token=...` (only with `PLAYBACK_DELIVERY=proxy`)
+Authorised by the token from `GET /api/playback/:tmdbId` (bound to one video and one viewer, expires with the link, not usable as a session token). Supports `Range: bytes=a-b`, `a-`, `-n` (206 + `Content-Range`),
+whole-file 200, HEAD, 416 for impossible ranges; multi-range requests are answered with the whole file. 403 invalid/expired token, 404 video no longer playable (checked on every request).
+Has its own rate limit (`STREAM_REQUESTS_PER_MINUTE`, default 600/IP) so seeking does not use up the normal API budget.
+
+## Video uploads - `/api/uploads` (admin only)
+The browser uploads to S3 directly; these endpoints plan, sign, complete and cancel. All are 401 signed out / 403 for members.
+
+| Endpoint | Description |
+| --- | --- |
+| `POST /` | `{ movie, fileName, fileSize, accountId? }` -> 201 `{ asset, upload: { mode: "single"\|"multipart", partSize, partCount, contentType } }`. Only .mp4 .m4v .webm .mov .mkv; 413 over `S3_MAX_FILE_GB`; 409 if the chosen account is unavailable/full (an explicit choice is never silently replaced); 503 if no storage is configured. Without `accountId` the strategy picks an account with room. |
+| `GET /` | Unfinished uploads (paginated). |
+| `GET /:id` | Status plus `parts` S3 already holds (for resuming). 410 if the S3 session expired. |
+| `POST /:id/parts` | `{ partNumbers: [1..50] }` -> `{ method: "PUT", headers, urls: [{ partNumber, url, expiresAt }] }`. Single mode returns one URL and the required `Content-Type` header. |
+| `POST /:id/complete` | Assembles the parts, checks the stored size equals `fileSize`, marks `complete`. 409 lists missing parts; 422 (file discarded) on size mismatch. Safe to repeat. |
+| `POST /:id/abort` | `{ reason?: "cancelled"\|"failed", message? }` -> 204. Aborts the S3 session, deletes stray data and the record. 409 if already complete (delete the video instead). |
+
+## Storage - `/api/storage` (admin only)
+| Endpoint | Description |
+| --- | --- |
+| `GET /?live=true` | `{ configured, strategy, defaultAccountId, limits, totalBytes, accounts[] }`. Each account: `id, label, status (ready\|not_configured\|misconfigured\|disabled), problems, region, bucket, limitBytes, usedBytes, reservedBytes, files, uploading, percentUsed, level (none\|ok\|warning\|critical\|full)`; `live` adds `bucketUsage`. Never contains credentials. |
+| `POST /:accountId/test` | Connection test: `listBucket`, `multipartUpload`, `presign`, `blockPublicAccess`. 409 if the account is not ready. |
+
+`GET /api/health` also reports `storageConfigured`.
 
 ## Upload log - `GET /api/upload-logs` (admin)
 Append-only audit trail (`register`, `upload`, `verify`, `update`, `delete`). Filters: `status` (`in_progress\|success\|failed\|cancelled`), `action`, `accountId`, `movie`.
@@ -80,30 +127,68 @@ Append-only audit trail (`register`, `upload`, `verify`, `update`, `delete`). Fi
 `npm run seed:categories` fills categories from TMDB's genre list.
 
 ## My List - `/api/watchlist` (user)
+Saved per account in MongoDB. Each entry keeps a snapshot of the movie so the list renders without asking TMDB:
+`{ id, tmdbId, title, overview, posterPath, releaseDate, releaseYear, rating, voteCount, genres: [{ tmdbId, name }], addedAt }`
+(entries saved before Phase 5 may lack `overview`, `releaseDate`, `voteCount` and `genres`).
+
 | | |
 | --- | --- |
-| `GET /` | Saved movies, newest first (paginated). Items: `{ id, tmdbId, title, posterPath, releaseYear, rating, addedAt }`. |
+| `GET /` | Saved movies, newest first (paginated). |
 | `GET /ids` | `{ tmdbIds: [...] }` - cheap way to show the "in my list" state on cards. |
-| `POST /` | `{ tmdbId }`. 201 when added, 200 if already there (idempotent). Title/poster are looked up server-side (404 for ids that don't exist on TMDB). |
+| `POST /` | `{ tmdbId }`. 201 when added, 200 if already there (idempotent). Details are looked up server-side (404 for ids that don't exist on TMDB). |
+| `POST /import` | `{ tmdbIds: [1-50 ids, newest first] }` -> `{ added, alreadySaved, skipped }`. Used once to move the pre-account, browser-only list into the account. Idempotent; unknown ids are skipped, not fatal. |
 | `DELETE /:tmdbId` | 204, or 404 if not in the list. |
 
 ## Watch history & continue watching - `/api/history` (user)
+Entries carry the same movie snapshot as My List plus `positionSeconds`, `durationSeconds`, `completed`, `lastWatchedAt`.
+
 | | |
 | --- | --- |
-| `GET /` | Most recently watched first. `?inProgress=true` returns only started, unfinished movies ("Continue Watching"). |
+| `GET /` | Most recently watched first (paginated). `?inProgress=true` returns only started, unfinished movies ("Continue Watching"). |
 | `GET /:tmdbId` | Resume position for one movie (404 if none). |
-| `PUT /:tmdbId` | `{ positionSeconds, durationSeconds }` - call periodically from the player. Creates or updates; `completed` becomes true at 95%. `positionSeconds` may not exceed `durationSeconds`. |
+| `PUT /:tmdbId` | `{ positionSeconds, durationSeconds }` - sent periodically by the player. Creates or updates one entry per movie; `completed` becomes true at 95% and is reset if the movie is started again. `positionSeconds` may not exceed `durationSeconds` (1-86400 s). |
 | `DELETE /:tmdbId` | Remove one entry. |
 | `DELETE /` | Clear all of the caller's history. |
 
 ## Reviews - `/api/reviews`
 | | Auth | |
 | --- | --- | --- |
-| `GET /movie/:tmdbId` | public | Paginated reviews + `summary { average, count }`. Authors expose only `name` and `avatarUrl`. |
+| `GET /movie/:tmdbId` | public | `{ results, page, totalPages, total, summary: { average, count }, mine }`, newest first. Authors expose only `{ id, name, avatar }` (never an e-mail). `mine` is the caller's own review for this movie (or `null`; always `null` for guests), so a page can offer "edit" without paging. `Cache-Control: private, no-store`. |
 | `GET /me` | user | The caller's reviews. |
-| `POST /` | user | `{ tmdbId, rating (whole number 1-5), body? (max 2000) }`. One review per user per movie (409 otherwise). |
-| `PATCH /:id` | author only | `rating`, `body`. |
-| `DELETE /:id` | author or admin | |
+| `POST /` | user | `{ tmdbId, rating (whole number 1-5), body? (max 2000) }`. One review per user per movie (409 otherwise). Text is plain text: control characters are stripped and blank-line runs collapsed; markup is stored verbatim and must be rendered escaped (the React UI does). |
+| `PATCH /:id` | author only | `rating`, `body`. Not even admins can edit someone else's words. |
+| `DELETE /:id` | author or admin | Admins may delete for moderation. |
+
+## Recommendations - `GET /api/recommendations` (user)
+Personalised sections built from the caller's own activity. Never cached.
+
+    { personalized: true,
+      genres: [{ id, name }],                       // the caller's top genres (at most 3)
+      sections: [
+        { id: "genres", title: "Because you like Comedy & Drama", genres: [...], results: [movie] },
+        { id: "because-1002", title: "Because you watched ...", seed: { id, title }, results: [movie] } ] }
+
+`{ personalized: false, genres: [], sections: [] }` when there is nothing positive to go on yet (clients should simply show generic rows).
+
+How it works: every saved movie, watch-history entry and review is a signal with a weight - saved +2, watched +1 / +2 (at least 10%) / +3 (finished),
+rated 5 / 4 / 3 stars +4 / +3 / +1, rated 2 / 1 stars **-2 / -3**. A genre's score is the sum of the weights of the movies that have it; genres at or
+below zero are dropped. The top genres drive a TMDB discover query (popular movies having *both* of the top two genres); the two strongest movies
+each seed a TMDB "recommendations" section. Anything the person already saved, watched or rated is never recommended back, and a title appears in one
+section only. Rules live in `server/src/services/taste.js` (pure, unit tested).
+
+## Search, filters and sorting - `GET /api/movies/discover` (public, TMDB-backed)
+| Query | |
+| --- | --- |
+| `q` | Optional title text (max 100). Without it the whole catalogue is browsed. |
+| `genre` | A TMDB genre id (see `/api/movies/genres`). |
+| `year` | Release year, 1888 to next year + 4. |
+| `sort` | `relevance` (only meaningful with `q`; the default there), `popularity` (the default without `q`), `rating`, `newest`. |
+| `page` | 1-500. |
+
+Without `q`, TMDB's discover does everything natively (`rating` requires 200+ votes so one-vote "10/10" titles don't win; `newest` excludes unreleased titles).
+With `q` alone, or `q` + `year`, TMDB's search paginates natively. TMDB cannot text-search *and* filter by genre or re-sort, so for `q` + `genre` or a
+non-relevance `sort` the server takes the **100 best matches** (5 pages), filters/sorts them and paginates that list itself. Those responses add
+`refined: true` and `truncated` (true when TMDB had more than 100 matches). Invalid values return 400 before TMDB is contacted.
 
 ## Authentication - `/api/auth`
 Responses are `Cache-Control: no-store`. The user object is `{ id, name, email, role, status, avatar, avatarUrl, lastLoginAt, createdAt, updatedAt }`;
@@ -133,8 +218,22 @@ Cookie: `cv_token`, `HttpOnly`, `Path=/`; `SameSite=Lax` in development, `Secure
 | `PATCH /me` | user | `{ name?, avatar? }` -> `{ user }`. `avatar` is one of `amber, ember, violet, teal, rose, sky, lime, slate`. At least one field is required; any other field (role, email, status...) is ignored. |
 | `POST /me/password` | user | `{ currentPassword, newPassword }` -> `{ user, message }`. 400 with `details[0].field = "currentPassword"` if wrong. New password must meet the rules and differ from the current one. Signs out all *other* devices and refreshes this device's cookie. |
 | `GET /` | admin | Paginated. Filters: `q` (name/email), `role`, `status`. |
+| `GET /:id` | admin | `{ user, stats: { watchlist, history, reviews, lastWatchedAt } }`. Counts only. 404 unknown id, 400 malformed id. |
+| `PATCH /:id` | admin | `{ role?, status?, password? }` -> `{ user }`. **409** when changing yourself, or when it would remove the last active admin. A **role** change needs `password` (the *acting admin's own* password), else 400 with `details[0].field = "password"`. Suspending (`status: "suspended"`) signs the user out everywhere, and sessions from before the suspension stay invalid after reactivation. Setting the value a user already has is a no-op. |
 
-Role and status management endpoints arrive with the admin dashboard (Phase 8). The first admin is created with `npm --prefix server run seed:admin`.
+The first admin is created with `npm --prefix server run seed:admin`.
+
+## Admin dashboard - `/api/admin` (admin only)
+All responses are `Cache-Control: no-store`; 401 signed out, 403 not an admin. Responses never contain bucket names, object keys, credentials or password data.
+
+| | |
+| --- | --- |
+| `GET /overview` | `{ users: { total, active, suspended, admins, newLast7Days }, movies: { total, available, unavailable, featured }, videos: { total, playable, verified, awaitingVerification, failedVerification, uploading }, plays: { total }, storage: { configured, totalBytes, files, accounts[], alerts[] }, failedUploadsLast7Days, recentUploads[5] }` |
+| `GET /analytics` | `{ totalPlays, titlesWithPlays, activeUsers: { last24Hours, last7Days, last30Days }, mostWatched[10]: { tmdbId, title, plays, viewers, finished }, recentActivity[15]: sign-ups, watching and video operations, newest first }`. "Active" = signed in or watched in the window. |
+| `GET /movies` | Paginated catalogue for management (published or not), each with `videoCount` and `playableVideoCount`. Filters: `q`, `availability`, `featured`, `sort` = `recent\|title\|plays\|rating\|newest`. |
+| `GET /tmdb/:tmdbId/images` | `{ posters[], backdrops[] }` of `{ path, width, height, language }` from TMDB (best-rated first, max 24 each, only valid TMDB paths). 404 if TMDB does not know the movie. |
+
+Movie editing, featuring, availability, import and delete use the existing `/api/catalog/movies` admin endpoints. Storage and upload history use `/api/storage` and `/api/upload-logs`.
 
 ## Data model summary
 `User`, `Movie`, `VideoAsset`, `Watchlist`, `WatchHistory`, `Review`, `Category`, `UploadLog` (see `server/src/models/`).

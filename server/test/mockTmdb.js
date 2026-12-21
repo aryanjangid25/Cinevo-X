@@ -9,20 +9,25 @@ const GENRES = [
 const PAGE_SIZE = 20
 const TOTAL_PAGES = 3
 
+// Release years cycle through these. 2024 is deliberately absent: db.test.js owns that year for its own fixtures.
+const YEARS = [2026, 2025, 2023, 2022, 2021, 2020, 2019]
+
 const movie = (i) => ({
   id: 1000 + i,
   title: `Mock Movie ${i}`,
   overview: `Synthetic overview for mock movie ${i}.`,
   poster_path: i % 7 === 0 ? null : `/poster${i}.jpg`,
   backdrop_path: `/backdrop${i}.jpg`,
-  release_date: `2026-${String((i % 12) + 1).padStart(2, '0')}-15`,
+  release_date: `${YEARS[i % YEARS.length]}-${String((i % 12) + 1).padStart(2, '0')}-15`, // spread of years, so year filters have something to do
   vote_average: ((i * 37) % 100) / 10,
-  vote_count: 100 + i,
+  vote_count: 150 + i * 5, // 155..450: a vote_count.gte=200 filter drops the first nine
+  popularity: ((i * 53) % 97) + 1, // deterministic but not monotonic in i
   genre_ids: [GENRES[i % GENRES.length].id, GENRES[(i + 1) % GENRES.length].id],
 })
 
-const page = (n, filter = () => true, offset = 0) => {
-  const all = Array.from({ length: PAGE_SIZE * TOTAL_PAGES }, (_, i) => movie(i + 1 + offset)).filter(filter)
+const page = (n, filter = () => true, offset = 0, order = null) => {
+  let all = Array.from({ length: PAGE_SIZE * TOTAL_PAGES }, (_, i) => movie(i + 1 + offset)).filter(filter)
+  if (order) all = all.sort(order)
   const totalPages = Math.max(1, Math.ceil(all.length / PAGE_SIZE))
   return { page: n, total_pages: totalPages, total_results: all.length, results: all.slice((n - 1) * PAGE_SIZE, n * PAGE_SIZE) }
 }
@@ -59,15 +64,41 @@ export function startMockTmdb({ port = 0 } = {}) {
     if (p === '/movie/top_rated') return json(200, page(n, () => true, 100))
     if (p === '/movie/upcoming') return json(200, page(n, () => true, 200))
     if (p === '/discover/movie') {
-      const genre = Number(q.get('with_genres'))
-      return json(200, page(n, (m) => m.genre_ids.includes(genre)))
+      // with_genres: "28,35" = all of them (AND), "28|35" = any of them (OR), like TMDB.
+      const raw = q.get('with_genres') || ''
+      const wanted = raw.split(/[,|]/).filter(Boolean).map(Number)
+      const matchesGenre = (m) => !wanted.length || (raw.includes('|') ? wanted.some((g) => m.genre_ids.includes(g)) : wanted.every((g) => m.genre_ids.includes(g)))
+      const year = q.get('primary_release_year')
+      const minVotes = Number(q.get('vote_count.gte') || 0)
+      const latest = q.get('primary_release_date.lte')
+      const sort = q.get('sort_by')
+      const order = {
+        'popularity.desc': (a, b) => b.popularity - a.popularity,
+        'vote_average.desc': (a, b) => b.vote_average - a.vote_average,
+        'primary_release_date.desc': (a, b) => b.release_date.localeCompare(a.release_date),
+      }[sort] ?? null
+      return json(200, page(n, (m) => matchesGenre(m) && (!year || m.release_date.startsWith(year)) && m.vote_count >= minVotes && (!latest || m.release_date <= latest), 0, order))
     }
     if (p === '/search/movie') {
       const term = (q.get('query') || '').toLowerCase()
-      return json(200, page(n, (m) => m.title.toLowerCase().includes(term)))
+      const year = q.get('primary_release_year')
+      return json(200, page(n, (m) => m.title.toLowerCase().includes(term) && (!year || m.release_date.startsWith(year))))
     }
-    let m = p.match(/^\/movie\/(\d+)\/similar$/)
+    let m = p.match(/^\/movie\/(\d+)\/images$/)
+    if (m) {
+      const id = Number(m[1])
+      if (id === 999999) return json(404, { status_code: 34, status_message: 'The resource you requested could not be found.' })
+      const img = (kind, i, extra = {}) => ({ file_path: `/${kind}${id}x${i}.jpg`, width: 1000 + i, height: 1500, iso_639_1: 'en', vote_average: 10 - i, ...extra })
+      return json(200, {
+        id,
+        posters: [img('poster', 1), img('poster', 2), { file_path: '/not a valid path.jpg', vote_average: 99 }],
+        backdrops: [img('backdrop', 1, { iso_639_1: null })],
+      })
+    }
+    m = p.match(/^\/movie\/(\d+)\/similar$/)
     if (m) return json(200, page(n, (x) => x.id !== Number(m[1])))
+    m = p.match(/^\/movie\/(\d+)\/recommendations$/)
+    if (m) return json(200, page(n, (x) => x.id !== Number(m[1]) && (x.id + Number(m[1])) % 3 === 0)) // differs per seed, like real recommendations
     m = p.match(/^\/movie\/(\d+)$/)
     if (m) {
       const id = Number(m[1])

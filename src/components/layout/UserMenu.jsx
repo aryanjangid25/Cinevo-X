@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ChevronDown, LogOut, UserRound } from 'lucide-react'
+import { Bookmark, ChevronDown, History, LayoutDashboard, LogOut, UserRound } from 'lucide-react'
 import Avatar from '../ui/Avatar'
 import { useAuth } from '../../context/AuthContext'
 
@@ -46,6 +46,9 @@ export default function UserMenu() {
             {user.role === 'admin' && <span className="mt-2 inline-block rounded-full bg-amber/15 px-2 py-0.5 text-xs font-bold text-amber">Admin</span>}
           </div>
           <Link to="/profile" role="menuitem" className={item}><UserRound size={18} /> Profile</Link>
+          <Link to="/my-list" role="menuitem" className={item}><Bookmark size={18} /> My List</Link>
+          <Link to="/history" role="menuitem" className={item}><History size={18} /> Watch history</Link>
+          {user.role === 'admin' && <Link to="/admin" role="menuitem" className={item}><LayoutDashboard size={18} /> Admin dashboard</Link>}
           <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); logout() }}><LogOut size={18} /> Log out</button>
         </div>
       )}

@@ -1,10 +1,10 @@
 import { Router } from 'express'
-import { query } from 'express-validator'
+import { body, query } from 'express-validator'
 import * as c from '../controllers/userController.js'
 import { requireAdmin, requireAuth } from '../middleware/auth.js'
 import { USER_ROLES, USER_STATUSES } from '../models/User.js'
 import { changePasswordRules, profileRules } from '../validators/auth.js'
-import { paginationQuery, validate } from '../validators/common.js'
+import { objectIdParam, paginationQuery, validate } from '../validators/common.js'
 
 export function createUsersRouter({ config }) {
   const router = Router()
@@ -23,6 +23,19 @@ export function createUsersRouter({ config }) {
     ],
     validate,
     c.listUsers,
+  )
+  router.get('/:id', requireAdmin, objectIdParam(), validate, c.getUser)
+  router.patch(
+    '/:id',
+    requireAdmin,
+    objectIdParam(),
+    [
+      body('role').optional().isIn(USER_ROLES),
+      body('status').optional().isIn(USER_STATUSES),
+      body('password').optional().isString().isLength({ max: 200 }),
+    ],
+    validate,
+    c.updateUser(config),
   )
   return router
 }

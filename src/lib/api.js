@@ -24,15 +24,16 @@ export function buildPath(path, params = {}) {
 export const withPage = (path, page) => `${path}${path.includes('?') ? '&' : '?'}page=${page}`
 
 // `path` is relative to /api, e.g. "/movies/popular?page=2". Pass `body` (any JSON-serialisable value)
-// with a `method` for writes. The session lives in an httpOnly cookie that the browser attaches itself
+// with a `method` for writes. `keepalive` lets a request finish even while the page is closing (used to save
+// playback progress on exit). The session lives in an httpOnly cookie that the browser attaches itself
 // (`credentials: 'include'`), so no token is ever handled by JavaScript.
-export async function api(path, { signal, method = 'GET', body } = {}) {
+export async function api(path, { signal, method = 'GET', body, keepalive = false } = {}) {
   const headers = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let response
   try {
     response = await fetch(`${BASE}/api${path}`, {
-      signal, method, headers, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body),
+      signal, method, headers, keepalive, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (err) {
     if (err.name === 'AbortError') throw err
@@ -53,3 +54,18 @@ export async function api(path, { signal, method = 'GET', body } = {}) {
 }
 
 export const isAbort = (err) => err?.name === 'AbortError'
+
+// Playback links from the server are either absolute (signed S3 / CloudFront) or a path on our own API
+// (proxy delivery, "/api/stream/..."), which must be pointed at the API host when it differs from the page's.
+export const resolveMediaUrl = (url) => (url.startsWith('/') ? `${BASE}${url}` : url)
+
+// Like api(), for endpoints that return plain text (subtitle files).
+export async function apiText(path, { signal } = {}) {
+  let response
+  try { response = await fetch(`${BASE}/api${path}`, { signal, credentials: 'include' }) } catch (err) {
+    if (err.name === 'AbortError') throw err
+    throw new ApiError('We could not reach the server.')
+  }
+  if (!response.ok) throw new ApiError('Could not load that file.', response.status)
+  return response.text()
+}

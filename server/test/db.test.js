@@ -9,6 +9,8 @@ import { connectDb, disconnectDb } from '../src/db/connect.js'
 import { Movie, Review, UploadLog, User, VideoAsset, Watchlist } from '../src/models/index.js'
 import { signSessionToken } from '../src/services/auth.js'
 import { startMockTmdb } from './mockTmdb.js'
+import { createStorage } from '../src/storage/index.js'
+import { createFakeS3, ENV_ACCOUNT1 } from './fakeS3.js'
 
 const URI = process.env.TEST_MONGODB_URI
 const skip = URI ? false : 'TEST_MONGODB_URI is not set - skipping database tests'
@@ -35,6 +37,12 @@ const post = (path, body, o) => call('POST', path, { ...o, body })
 const patch = (path, body, o) => call('PATCH', path, { ...o, body })
 const put = (path, body, o) => call('PUT', path, { ...o, body })
 const del = (path, o) => call('DELETE', path, o)
+
+// Marks a video as having passed verification, without running ffprobe (see verify.test.js for the real thing).
+const markVerified = (id) => VideoAsset.updateOne({ _id: id }, { $set: {
+  quality: '1080p', durationSeconds: 7200, hasAudio: true, 'resolution.width': 1920, 'resolution.height': 1080,
+  'verification.status': 'verified', 'verification.verifiedAt': new Date(),
+} })
 
 const videoPayload = (movie, key = 'movies/a.mp4', extra = {}) => ({
   movie, fileName: 'a.mp4', fileSize: 123456, storage: { accountId: 'account1', bucket: 'cineverse-videos-1', objectKey: key, region: 'ap-south-1' }, ...extra,
@@ -282,10 +290,16 @@ describe('database-backed API', { skip }, () => {
       assert.equal((await post('/api/video-assets', videoPayload(movie.id), { as: admin })).status, 409)
     })
 
-    it('never lets an unverified video be activated, and never verifies without quality/duration', async () => {
+    it('never lets an unverified video be activated, and an admin cannot declare a video verified or set its quality by hand', async () => {
       const asset = (await get(`/api/video-assets?movie=${movie.id}`, { as: admin })).body.results[0]
       assert.equal((await patch(`/api/video-assets/${asset.id}`, { isActive: true }, { as: admin })).status, 400)
-      assert.equal((await patch(`/api/video-assets/${asset.id}`, { verificationStatus: 'verified' }, { as: admin })).status, 400)
+      const claimed = await patch(`/api/video-assets/${asset.id}`, { verificationStatus: 'verified' }, { as: admin })
+      assert.equal(claimed.status, 400)
+      assert.match(claimed.body.error.details[0].message, /verify/i)
+      const quality = await patch(`/api/video-assets/${asset.id}`, { quality: '2160p', durationSeconds: 100 }, { as: admin })
+      assert.equal(quality.status, 400)
+      assert.match(quality.body.error.details[0].message, /only be set by verification/)
+      assert.equal((await post('/api/video-assets', videoPayload(movie.id, 'movies/c.mp4', { quality: '1080p' }), { as: admin })).status, 400)
     })
 
     it('refuses "available" until a verified, active video exists', async () => {
@@ -293,13 +307,12 @@ describe('database-backed API', { skip }, () => {
       assert.equal(early.status, 409)
 
       const asset = (await get(`/api/video-assets?movie=${movie.id}`, { as: admin })).body.results[0]
-      const verified = await patch(`/api/video-assets/${asset.id}`, {
-        quality: '1080p', durationSeconds: 7200, resolution: { width: 1920, height: 1080 }, hasAudio: true, verificationStatus: 'verified', isActive: true,
-      }, { as: admin })
+      // Verification itself (ffprobe on a real file) is tested in verify.test.js; here we only need a verified record.
+      await markVerified(asset.id)
+      const verified = await patch(`/api/video-assets/${asset.id}`, { isActive: true }, { as: admin })
       assert.equal(verified.status, 200)
       assert.equal(verified.body.verification.status, 'verified')
-      assert.equal(verified.body.verification.verifiedBy, String(admin.id))
-      assert.ok(verified.body.verification.verifiedAt)
+      assert.equal(verified.body.isActive, true)
 
       const available = await patch(`/api/catalog/movies/${movie.id}/availability`, { status: 'available' }, { as: admin })
       assert.equal(available.status, 200)
@@ -316,6 +329,7 @@ describe('database-backed API', { skip }, () => {
 
     it('un-verifying a video also deactivates it', async () => {
       const asset = (await get(`/api/video-assets?movie=${movie.id}`, { as: admin })).body.results[0]
+      await markVerified(asset.id)
       await patch(`/api/video-assets/${asset.id}`, { isActive: true }, { as: admin })
       await patch(`/api/catalog/movies/${movie.id}/availability`, { status: 'available' }, { as: admin })
       const res = await patch(`/api/video-assets/${asset.id}`, { verificationStatus: 'failed', verificationNotes: 'No audio track' }, { as: admin })
@@ -326,7 +340,9 @@ describe('database-backed API', { skip }, () => {
     it('blocks deleting a movie that still has videos; deleting the video cleans up references', async () => {
       assert.equal((await del(`/api/catalog/movies/${movie.id}`, { as: admin })).status, 409)
       const asset = (await get(`/api/video-assets?movie=${movie.id}`, { as: admin })).body.results[0]
-      assert.equal((await del(`/api/video-assets/${asset.id}`, { as: admin })).status, 204)
+      // Storage is not configured in this app, so only the record can be removed (Phase 6 rule).
+      assert.equal((await del(`/api/video-assets/${asset.id}`, { as: admin })).status, 409)
+      assert.equal((await del(`/api/video-assets/${asset.id}?metadataOnly=true`, { as: admin })).status, 204)
       assert.equal((await get(`/api/video-assets/${asset.id}`, { as: admin })).status, 404)
       assert.deepEqual((await get(`/api/catalog/movies/${movie.id}`, { as: admin })).body.videoAssets, [])
       assert.equal((await del(`/api/catalog/movies/${movie.id}`, { as: alice })).status, 403)
@@ -339,7 +355,10 @@ describe('database-backed API', { skip }, () => {
       const actions = new Set(all.body.results.map((l) => l.action))
       for (const a of ['register', 'update', 'verify', 'delete']) assert.ok(actions.has(a), `missing ${a}`)
       assert.equal((await get('/api/upload-logs?action=delete', { as: admin })).body.results.every((l) => l.action === 'delete'), true)
-      assert.equal((await get('/api/upload-logs?status=failed', { as: admin })).body.total, 0)
+      // The only failure so far is the refused delete above (storage is not configured in this app).
+      const failed = (await get('/api/upload-logs?status=failed', { as: admin })).body
+      assert.equal(failed.total, 1)
+      assert.equal(failed.results[0].action, 'delete')
       assert.equal((await get('/api/upload-logs?status=bogus', { as: admin })).status, 400)
     })
   })
@@ -487,6 +506,70 @@ describe('database-backed API', { skip }, () => {
       assert.equal((await del(`/api/reviews/${aliceReview.id}`, { as: bob })).status, 403)
       assert.equal((await del(`/api/reviews/${aliceReview.id}`, { as: admin })).status, 204, 'admin can moderate')
       assert.equal((await del(`/api/reviews/${aliceReview.id}`, { as: alice })).status, 404)
+    })
+  })
+
+  // Phase 6: the upload pipeline against a real database (S3 is faked below the AWS SDK).
+  describe('S3 uploads and storage usage', () => {
+    const MB = 1024 ** 2
+    let fake, uploadServer, ubase, movie
+
+    before(async () => {
+      fake = createFakeS3()
+      const storageCfg = loadConfig(env({ MONGODB_DB_NAME: mongoose.connection.name, ...ENV_ACCOUNT1 }))
+      const storage = createStorage(storageCfg.storage, { clientFactory: fake.clientFactory })
+      uploadServer = await new Promise((resolve) => { const s = createApp(storageCfg, { storage }).listen(0, () => resolve(s)) })
+      ubase = `http://127.0.0.1:${uploadServer.address().port}`
+      movie = (await post('/api/catalog/movies', { tmdbId: 5990, title: 'Upload Test Movie' }, { as: admin })).body
+    })
+    after(() => uploadServer?.close())
+
+    it('runs start -> upload parts -> complete, and counts usage from real MongoDB aggregation', async () => {
+      const started = await post('/api/uploads', { movie: movie.id, fileName: 'real.mp4', fileSize: 150 * MB }, { as: admin, url: ubase })
+      assert.equal(started.status, 201)
+      assert.equal(started.body.upload.mode, 'multipart')
+      const id = started.body.asset.id
+
+      let usage = (await get('/api/storage', { as: admin, url: ubase })).body.accounts[0]
+      assert.equal(usage.reservedBytes, 150 * MB) // reserved while uploading
+      assert.equal(usage.usedBytes, 0)
+
+      const signed = await post(`/api/uploads/${id}/parts`, { partNumbers: Array.from({ length: 10 }, (_, i) => i + 1) }, { as: admin, url: ubase })
+      for (const u of signed.body.urls) fake.browserPut(u, { size: u.partNumber === 10 ? 6 * MB : 16 * MB })
+      const done = await post(`/api/uploads/${id}/complete`, {}, { as: admin, url: ubase })
+      assert.equal(done.status, 200)
+
+      const stored = await VideoAsset.findById(id)
+      assert.equal(stored.upload.status, 'complete')
+      assert.equal(stored.upload.uploadId, undefined)
+      assert.ok((await Movie.findById(movie.id)).videoAssets.some((a) => String(a) === id))
+
+      usage = (await get('/api/storage', { as: admin, url: ubase })).body.accounts[0]
+      assert.equal(usage.usedBytes, 150 * MB)
+      assert.equal(usage.reservedBytes, 0)
+
+      assert.equal((await del(`/api/video-assets/${id}`, { as: admin, url: ubase })).status, 204)
+      assert.equal(fake.objects.size, 0)
+      assert.equal(await VideoAsset.countDocuments({ _id: id }), 0)
+      assert.ok(await UploadLog.exists({ videoAsset: id, action: 'upload', status: 'success' }))
+    })
+
+    it('counts videos registered before Phase 6 (no upload field) as finished storage', async () => {
+      await VideoAsset.collection.insertOne({
+        movie: new mongoose.Types.ObjectId(movie.id), fileName: 'old.mp4', fileSize: 5 * MB, contentType: 'video/mp4',
+        storage: { accountId: 'account1', bucket: 'cineverse-videos-one', objectKey: 'movies/old/legacy.mp4' },
+        quality: 'unknown', verification: { status: 'pending' }, isActive: false,
+      })
+      const usage = (await get('/api/storage', { as: admin, url: ubase })).body.accounts[0]
+      assert.ok(usage.usedBytes >= 5 * MB)
+      await VideoAsset.collection.deleteOne({ 'storage.objectKey': 'movies/old/legacy.mp4' })
+    })
+
+    it('cancelling removes the record and the S3 session', async () => {
+      const started = await post('/api/uploads', { movie: movie.id, fileName: 'cancel.mp4', fileSize: 150 * MB }, { as: admin, url: ubase })
+      assert.equal((await post(`/api/uploads/${started.body.asset.id}/abort`, {}, { as: admin, url: ubase })).status, 204)
+      assert.equal(fake.sessions.size, 0)
+      assert.equal(await VideoAsset.countDocuments({ _id: started.body.asset.id }), 0)
     })
   })
 })

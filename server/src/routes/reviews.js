@@ -2,10 +2,11 @@ import { Router } from 'express'
 import { body } from 'express-validator'
 import * as c from '../controllers/reviewController.js'
 import { requireAuth } from '../middleware/auth.js'
+import { cleanText } from '../utils/text.js'
 import { objectIdParam, paginationQuery, tmdbIdParam, validate } from '../validators/common.js'
 
 const rating = (chain) => chain.isInt({ min: 1, max: 5 }).withMessage('Rating must be a whole number from 1 to 5.').toInt()
-const text = body('body').optional().isString().trim().isLength({ max: 2000 }).withMessage('Review must be 2000 characters or fewer.')
+const text = body('body').optional().isString().withMessage('Review must be text.').customSanitizer(cleanText).trim().isLength({ max: 2000 }).withMessage('Review must be 2000 characters or fewer.')
 
 export function createReviewsRouter({ tmdb }) {
   const router = Router()

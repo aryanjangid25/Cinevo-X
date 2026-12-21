@@ -1,16 +1,25 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Info, Star } from 'lucide-react'
+import { Info, Play, Star, X } from 'lucide-react'
+import AvailableBadge from './AvailableBadge'
+import { useAvailability } from '../../context/AvailabilityContext'
 import Poster from './Poster'
 import ListButton from './ListButton'
 import MovieMeta from './MovieMeta'
 import Modal from '../ui/Modal'
 import Button from '../ui/Button'
-import { formatDate, formatRating } from '../../lib/format'
+import { formatRating, formatRelease } from '../../lib/format'
 
-export default function MovieCard({ movie }) {
+// Optional extras, used by Continue Watching and Watch History:
+//   movie.progress (0..1)  draws a progress bar over the poster
+//   movie.caption          replaces the rating/date line (e.g. "Watched yesterday")
+//   onRemove(movie)        shows a remove button; `removeLabel` names the action for screen readers
+export default function MovieCard({ movie, onRemove, removeLabel = 'Remove' }) {
   const [preview, setPreview] = useState(false)
+  const { isAvailable } = useAvailability()
+  const available = movie.available ?? isAvailable(movie.id)
   const to = `/movie/${movie.id}`
+  const percent = Math.round((movie.progress ?? 0) * 100)
 
   return (
     <article className="group relative min-w-0">
@@ -18,8 +27,21 @@ export default function MovieCard({ movie }) {
         <Link to={to} aria-label={`${movie.title}, open details`} className="block h-full">
           <Poster movie={movie} className="transition duration-500 group-hover:scale-105" />
         </Link>
+        {available && <AvailableBadge className="pointer-events-none absolute left-2 top-2" />}
+        {movie.progress != null && (
+          <div role="progressbar" aria-label={`${movie.title}: ${percent}% watched`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5 bg-black/70">
+            <div className="h-full bg-amber" style={{ width: `${percent}%` }} />
+          </div>
+        )}
         {/* Always visible on touch screens; revealed on hover or keyboard focus elsewhere */}
         <div className="absolute right-2 top-2 flex flex-col gap-2 transition [@media(hover:hover)]:opacity-0 group-hover:opacity-100! group-focus-within:opacity-100!">
+          {onRemove && (
+            <button type="button" onClick={() => onRemove(movie)} aria-label={`${removeLabel}: ${movie.title}`} title={removeLabel}
+              className="grid size-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition hover:scale-110 hover:bg-ember">
+              <X size={18} />
+            </button>
+          )}
           <ListButton movie={movie} compact />
           <button type="button" onClick={() => setPreview(true)} aria-label={`Quick view ${movie.title}`} title="Quick view"
             className="grid size-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition hover:scale-110">
@@ -30,18 +52,21 @@ export default function MovieCard({ movie }) {
       <h3 className="mt-2 truncate text-sm font-bold" title={movie.title}>
         <Link to={to} className="hover:text-amber">{movie.title}</Link>
       </h3>
-      <p className="flex items-center gap-1 text-xs text-muted">
-        <Star size={12} className="shrink-0 text-amber" fill="currentColor" />
-        <span>{formatRating(movie)}</span>
-        <span aria-hidden="true">·</span>
-        <span className="truncate">{formatDate(movie.releaseDate)}</span>
-      </p>
+      {movie.caption ? <p className="truncate text-xs text-muted">{movie.caption}</p> : (
+        <p className="flex items-center gap-1 text-xs text-muted">
+          <Star size={12} className="shrink-0 text-amber" fill="currentColor" />
+          <span>{formatRating(movie)}</span>
+          <span aria-hidden="true">·</span>
+          <span className="truncate">{formatRelease(movie)}</span>
+        </p>
+      )}
       {preview && (
         <Modal open onClose={() => setPreview(false)} title={movie.title}>
           <MovieMeta movie={movie} />
           <p className="my-4 leading-relaxed">{movie.overview || 'No synopsis is available for this title yet.'}</p>
           <div className="flex flex-wrap gap-3">
-            <Button to={to}>View details</Button>
+            {available && <Button to={`/watch/${movie.id}`}><Play size={16} fill="currentColor" /> Watch now</Button>}
+            <Button to={to} variant={available ? 'secondary' : 'primary'}>View details</Button>
             <ListButton movie={movie} />
           </div>
         </Modal>

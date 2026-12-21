@@ -2,31 +2,36 @@ import { Router } from 'express'
 import { body, query } from 'express-validator'
 import * as c from '../controllers/videoAssetController.js'
 import { requireAdmin } from '../middleware/auth.js'
-import { VERIFICATION_STATUSES, VIDEO_CONTENT_TYPES, VIDEO_QUALITIES } from '../models/VideoAsset.js'
+import { VERIFICATION_STATUSES, VIDEO_CONTENT_TYPES } from '../models/VideoAsset.js'
 import { objectIdParam, paginationQuery, validate } from '../validators/common.js'
 
 const ACCOUNT_ID = /^[a-z0-9_-]{1,32}$/
 const BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/
 
-// Technical facts about the file (also accepted when registering it).
-const technical = [
-  body('quality').optional().isIn(VIDEO_QUALITIES),
-  body('durationSeconds').optional().isFloat({ min: 0.1 }).toFloat(),
-  body('resolution').optional().isObject(),
-  body('resolution.width').if(body('resolution').exists()).isInt({ min: 1, max: 16384 }).toInt(),
-  body('resolution.height').if(body('resolution').exists()).isInt({ min: 1, max: 16384 }).toInt(),
-  body('hasAudio').optional().isBoolean().toBoolean(),
-]
+// Quality, duration, resolution and audio are results of verification (POST /:id/verify), never inputs.
+const verificationOwned = ['quality', 'durationSeconds', 'resolution', 'hasAudio']
+const forbidden = body(verificationOwned).custom((_v, { req }) => {
+  const sent = verificationOwned.filter((f) => req.body?.[f] !== undefined)
+  if (sent.length) throw new Error(`${sent.join(', ')} can only be set by verification (POST /api/video-assets/:id/verify).`)
+  return true
+})
 
-// Lifecycle fields: only changeable after the video exists.
+// Lifecycle fields: only changeable after the video exists. A video cannot be declared "verified" by hand.
 const lifecycle = [
   body('isActive').optional().isBoolean().toBoolean(),
-  body('verificationStatus').optional().isIn(VERIFICATION_STATUSES),
+  body('verificationStatus').optional().isIn(['pending', 'failed']).withMessage('Use POST /api/video-assets/:id/verify to verify a video; here you can only reset it to pending or failed.'),
   body('verificationNotes').optional().isString().trim().isLength({ max: 500 }),
 ]
 
+const subtitleFields = [
+  body('language').isString().trim().matches(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).withMessage('Use a language code such as en or pt-BR.'),
+  body('label').isString().trim().isLength({ min: 1, max: 40 }).withMessage('Label must be 1-40 characters (e.g. English).'),
+  body('format').isIn(['vtt', 'srt']).withMessage('Format must be vtt or srt.'),
+  body('content').isString().isLength({ min: 1, max: 400_000 }).withMessage('Subtitle text is required (max about 300 KB).'),
+]
+
 // Admin only. These endpoints expose bucket names and object keys.
-export function createVideoAssetsRouter() {
+export function createVideoAssetsRouter({ storage }) {
   const router = Router()
   router.use(requireAdmin)
 
@@ -55,13 +60,18 @@ export function createVideoAssetsRouter() {
       body('storage.bucket').isString().matches(BUCKET).withMessage('Not a valid S3 bucket name.'),
       body('storage.objectKey').isString().trim().isLength({ min: 1, max: 1024 }).custom((v) => !v.includes('..') && !v.startsWith('/')).withMessage('Invalid object key.'),
       body('storage.region').optional().isString().trim().isLength({ max: 30 }),
-      ...technical,
+      forbidden,
     ],
     validate,
-    c.createVideoAsset,
+    c.createVideoAsset(storage),
   )
 
-  router.patch('/:id', objectIdParam(), technical, lifecycle, validate, c.updateVideoAsset)
-  router.delete('/:id', objectIdParam(), validate, c.deleteVideoAsset)
+  router.patch('/:id', objectIdParam(), forbidden, lifecycle, validate, c.updateVideoAsset)
+  router.post('/:id/verify', objectIdParam(), body('allowNoAudio').optional().isBoolean().toBoolean(), validate, c.verifyVideo(storage))
+
+  router.get('/:id/subtitles', objectIdParam(), validate, c.listSubtitles)
+  router.post('/:id/subtitles', objectIdParam(), subtitleFields, validate, c.addSubtitle)
+  router.delete('/:id/subtitles/:subId', objectIdParam(), objectIdParam('subId'), validate, c.deleteSubtitle)
+  router.delete('/:id', objectIdParam(), query('metadataOnly').optional().isBoolean().toBoolean(), validate, c.deleteVideoAsset(storage))
   return router
 }

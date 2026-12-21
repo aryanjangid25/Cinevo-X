@@ -28,3 +28,6 @@
 }
 
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+
+/* Subtitles drawn by the browser inside the player */
+.player-video::cue { background: rgba(0, 0, 0, 0.78); color: #fff; font-size: 1.15em; line-height: 1.35; }

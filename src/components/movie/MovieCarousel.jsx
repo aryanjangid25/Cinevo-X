@@ -7,7 +7,7 @@ import ErrorState from '../ui/ErrorState'
 
 const arrow = 'grid size-9 place-items-center rounded-full bg-raised transition hover:bg-line disabled:opacity-30'
 
-export default function MovieCarousel({ title, movies = [], loading = false, error = null, onRetry, seeAllTo }) {
+export default function MovieCarousel({ title, movies = [], loading = false, error = null, onRetry, seeAllTo, onRemove, removeLabel, Card = MovieCard }) {
   const track = useRef(null)
   const [edges, setEdges] = useState({ start: true, end: true })
 
@@ -48,7 +48,7 @@ export default function MovieCarousel({ title, movies = [], loading = false, err
           : (
             <div ref={track} onScroll={update} className="no-scrollbar -mx-1 flex snap-x snap-mandatory scroll-px-1 gap-4 overflow-x-auto px-1 py-2">
               {movies.map((m) => (
-                <div key={m.id} className="w-[42%] shrink-0 snap-start sm:w-44 lg:w-48"><MovieCard movie={m} /></div>
+                <div key={m.id} className="w-[42%] shrink-0 snap-start sm:w-44 lg:w-48"><Card movie={m} onRemove={onRemove} removeLabel={removeLabel} /></div>
               ))}
             </div>
           )}

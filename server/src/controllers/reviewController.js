@@ -3,19 +3,24 @@ import { HttpError } from '../utils/httpError.js'
 import { resolveMovieSnapshot } from '../services/movieSnapshot.js'
 import { bodyOf, pageOf, paginationOf, paramsOf } from '../validators/common.js'
 
-const author = { path: 'user', select: 'name avatarUrl' }
+const author = { path: 'user', select: 'name avatar' }
 
 export async function listMovieReviews(req, res) {
   const { tmdbId } = paramsOf(req)
   const paging = paginationOf(req)
-  const [results, total, [summary]] = await Promise.all([
+  const [results, total, [summary], mine] = await Promise.all([
     Review.find({ tmdbId }).sort({ createdAt: -1, _id: -1 }).skip(paging.skip).limit(paging.limit).populate(author),
     Review.countDocuments({ tmdbId }),
     Review.aggregate([{ $match: { tmdbId } }, { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } }]),
+    // The public list is readable by anyone; a signed-in caller additionally gets their own review (if any),
+    // so the page can offer "edit" instead of "write" without scanning pages.
+    req.user ? Review.findOne({ tmdbId, user: req.user._id }).populate(author) : null,
   ])
+  res.set('Cache-Control', 'private, no-store')
   res.json({
     ...pageOf(results, total, paging),
     summary: { average: summary ? Math.round(summary.average * 10) / 10 : null, count: summary?.count ?? 0 },
+    mine,
   })
 }
 

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose'
-import { cleanJson } from './plugins.js'
+import { cleanJson, snapshotFields } from './plugins.js'
 
 // Playback progress + history in one document per (user, movie).
 const watchHistorySchema = new mongoose.Schema(
@@ -7,8 +7,7 @@ const watchHistorySchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     tmdbId: { type: Number, required: true, min: 1 },
     movie: { type: mongoose.Schema.Types.ObjectId, ref: 'Movie' },
-    title: { type: String, required: true, maxlength: 300 },
-    posterPath: String,
+    ...snapshotFields,
     positionSeconds: { type: Number, required: true, min: 0, default: 0 },
     durationSeconds: { type: Number, required: true, min: 1 },
     completed: { type: Boolean, default: false },
@@ -19,6 +18,8 @@ const watchHistorySchema = new mongoose.Schema(
 
 watchHistorySchema.index({ user: 1, tmdbId: 1 }, { unique: true })
 watchHistorySchema.index({ user: 1, lastWatchedAt: -1 })
+watchHistorySchema.index({ lastWatchedAt: -1 })
+watchHistorySchema.index({ tmdbId: 1 })
 
 watchHistorySchema.pre('validate', function () {
   if (this.positionSeconds > this.durationSeconds) {
