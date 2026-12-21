@@ -29,7 +29,7 @@ export default function Footer() {
         <Column title="Browse" links={navLinks} />
         <Column title="Account" links={user ? signedIn : signedOut} />
       </div>
-      <p className="container-page pb-8 text-xs text-muted">© {new Date().getFullYear()} CineVerse</p>
+      <p className="container-page pb-8 text-xs text-muted">© {new Date().getFullYear()} Cinevo-X</p>
     </footer>
   )
 }

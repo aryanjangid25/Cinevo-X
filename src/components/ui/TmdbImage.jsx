@@ -4,6 +4,7 @@ import { useImages } from '../../context/ImageConfigContext'
 function Image({ kind, path, widths, sizes, alt, className = '', fallback, priority = false }) {
   const images = useImages()
   const [failed, setFailed] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   if (!path || failed) return fallback ?? null
   const largest = Math.max(...widths)
   return (
@@ -15,8 +16,9 @@ function Image({ kind, path, widths, sizes, alt, className = '', fallback, prior
       loading={priority ? 'eager' : 'lazy'}
       fetchPriority={priority ? 'high' : undefined}
       decoding="async"
+      onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
-      className={`h-full w-full object-cover ${className}`}
+      className={`h-full w-full object-cover ${loaded ? '' : 'animate-pulse bg-raised text-transparent'} ${className}`}
     />
   )
 }

@@ -28,18 +28,18 @@ export default function UserMenu() {
     }
   }, [open])
 
-  const item = 'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-bold text-muted transition hover:bg-white/10 hover:text-cream'
+  const item = 'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-bold text-muted transition hover:bg-white/10 hover:text-cream'
 
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" aria-label="Account menu"
-        className="flex items-center gap-2 rounded-full p-1 transition hover:bg-white/10 sm:pr-3">
+        className="flex items-center gap-2 rounded-lg p-1 transition hover:bg-white/10 sm:pr-2">
         <Avatar user={user} size="sm" />
         <span className="hidden max-w-28 truncate text-sm font-bold sm:block">{user.name.split(' ')[0]}</span>
         <ChevronDown size={16} className={`hidden text-muted transition sm:block ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full mt-2 w-60 rounded-2xl border border-line bg-surface p-2 shadow-2xl">
+        <div role="menu" className="absolute right-0 top-full mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/50">
           <div className="mb-1 border-b border-line px-3 pb-3 pt-2">
             <p className="truncate font-bold">{user.name}</p>
             <p className="truncate text-xs text-muted">{user.email}</p>

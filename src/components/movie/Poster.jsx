@@ -5,7 +5,7 @@ const WIDTHS = [185, 342, 500]
 
 function NoPoster({ title }) {
   return (
-    <div role="img" aria-label={`${title} (no poster available)`} className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-b from-raised to-surface p-4 text-center">
+    <div role="img" aria-label={`${title} (no poster available)`} className="flex h-full w-full flex-col items-center justify-center gap-3 bg-raised p-4 text-center">
       <Film size={28} className="text-amber" />
       <span className="font-display text-sm font-bold leading-tight text-cream/90">{title}</span>
     </div>
