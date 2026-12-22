@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CircleCheck, LinkIcon } from 'lucide-react'
+import { CircleCheck, LinkIcon, Lock } from 'lucide-react'
 import AuthForm from '../components/ui/AuthForm'
+import AuthShell from '../components/ui/AuthShell'
 import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import { api } from '../lib/api'
-import { PASSWORD_HINT, rules } from '../lib/validation'
+import { PASSWORD_REQUIREMENTS, rules } from '../lib/validation'
 
 const fields = [
-  { name: 'password', label: 'New password', type: 'password', autoComplete: 'new-password', hint: PASSWORD_HINT, validate: rules.newPassword },
-  { name: 'confirm', label: 'Confirm new password', type: 'password', autoComplete: 'new-password', validate: rules.confirm('password') },
+  { name: 'password', label: 'New password', type: 'password', autoComplete: 'new-password', icon: Lock, requirements: PASSWORD_REQUIREMENTS, validate: rules.newPassword },
+  { name: 'confirm', label: 'Confirm new password', type: 'password', autoComplete: 'new-password', icon: Lock, validate: rules.confirm('password') },
 ]
 
 export default function ResetPassword() {
@@ -19,7 +20,7 @@ export default function ResetPassword() {
   const token = params.get('token') ?? ''
   const [done, setDone] = useState(false)
 
-  const shell = (children) => <div className="container-page flex justify-center pb-4 pt-28"><div className="w-full max-w-md">{children}</div></div>
+  const shell = (children) => <AuthShell>{children}</AuthShell>
 
   if (done) {
     return shell(
@@ -38,7 +39,7 @@ export default function ResetPassword() {
     )
   }
   return (
-    <AuthForm title="Choose a new password" fields={fields} submitLabel="Reset password"
+    <AuthForm title="Choose a new password" fields={fields} submitLabel="Reset password" busyLabel="Saving…"
       onSubmit={async ({ password }) => { await api('/auth/reset-password', { method: 'POST', body: { token, password } }); setDone(true) }} />
   )
 }

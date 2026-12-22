@@ -1,6 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, PlayCircle } from 'lucide-react'
+import { ChevronLeft, LoaderCircle, PlayCircle } from 'lucide-react'
 import VideoPlayer from '../components/player/VideoPlayer'
+import AvailableCard from '../components/movie/AvailableCard'
 import EmptyState from '../components/ui/EmptyState'
 import ErrorState from '../components/ui/ErrorState'
 import Button from '../components/ui/Button'
@@ -12,6 +13,27 @@ import { formatRuntime } from '../lib/format'
 import { resumePosition } from '../lib/progress'
 import { startPosition } from '../lib/playback'
 import NotFound from './NotFound'
+import { GRID_CLASS } from '../lib/movies'
+
+// Server error text is never shown here; each kind of failure gets its own plain message.
+function loadFailure({ status }) {
+  if (!status) return 'We could not reach Cinevo-X. Check your connection and try again.'
+  if (status === 401) return 'Your sign-in has ended. Log in again to keep watching.'
+  if (status === 429) return 'Too many requests. Wait a moment, then try again.'
+  return 'Playback is temporarily unavailable. Please try again in a moment.'
+}
+
+function MoreToWatch({ currentId }) {
+  const { data } = useApi('/available', { limit: 7 })
+  const movies = (data?.results ?? []).filter((m) => m.id !== currentId).slice(0, 6)
+  if (!movies.length) return null // a convenience row: nothing to show is not an error
+  return (
+    <section aria-labelledby="more-to-watch" className="mt-12">
+      <h2 id="more-to-watch" className="mb-4 text-xl font-extrabold">More to watch now</h2>
+      <div className={GRID_CLASS}>{movies.map((m) => <AvailableCard key={m.id} movie={m} />)}</div>
+    </section>
+  )
+}
 
 function WatchMovie({ movieId }) {
   const navigate = useNavigate()
@@ -32,9 +54,14 @@ function WatchMovie({ movieId }) {
       </EmptyState>
     )
   } else if (error) {
-    stage = <ErrorState error={error} title="Could not start playback" onRetry={retry} />
+    stage = <ErrorState error={{ message: loadFailure(error) }} title="Could not start playback" onRetry={retry} />
   } else if (loading || progressLoading || !source) {
-    stage = <div role="status" aria-label="Loading player" className="aspect-video w-full animate-pulse rounded-2xl bg-raised" />
+    stage = (
+      <div role="status" className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-2xl bg-black ring-1 ring-white/10">
+        <LoaderCircle size={44} className="animate-spin text-amber" aria-hidden="true" />
+        <span className="text-sm font-bold text-muted">Preparing your movie…</span>
+      </div>
+    )
   } else {
     stage = (
       <VideoPlayer key={movieId} movieId={movieId} title={source.title} source={source} onRenew={renew} onBack={back}
@@ -44,7 +71,8 @@ function WatchMovie({ movieId }) {
 
   return (
     <div className="container-page pt-20 sm:pt-24">
-      <div className="mx-auto max-w-6xl">
+      {/* Never so wide that the 16:9 player pushes its own controls below the fold on a short screen. */}
+      <div className="mx-auto max-w-[min(72rem,max(36rem,calc((100dvh-11rem)*16/9)))]">
         <Link to={`/movie/${movieId}`} className="mb-3 inline-flex items-center gap-1 text-sm font-bold text-muted hover:text-amber">
           <ChevronLeft size={16} aria-hidden="true" /> Movie details
         </Link>
@@ -60,11 +88,12 @@ function WatchMovie({ movieId }) {
               {source.subtitles.length > 0 && <span>Subtitles: {source.subtitles.map((s) => s.label).join(', ')}</span>}
             </p>
             {card?.overview && <p className="mt-4 max-w-3xl leading-relaxed text-cream/85">{card.overview}</p>}
-            <p className="mt-6 text-xs text-muted">
+            <p className="mt-6 text-xs text-muted [@media(hover:none)]:hidden">
               Keyboard: Space/K play · ←/→ 5 s · J/L 10 s · ↑/↓ volume · M mute · F fullscreen · C subtitles · &lt;/&gt; speed · 0-9 jump
             </p>
           </section>
         )}
+        {source && <MoreToWatch currentId={movieId} />}
       </div>
     </div>
   )
