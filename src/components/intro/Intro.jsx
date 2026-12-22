@@ -4,9 +4,9 @@ import './intro.css'
 const LOGO = '/cinevo-x-logo.jpg' // your file, unchanged. Also preloaded in index.html.
 
 // Milliseconds. The exit times must match the transition durations in intro.css.
-const HOLD = 1800
+const HOLD = 900
 const EXIT = 650
-const REDUCED_HOLD = 1000
+const REDUCED_HOLD = 500
 const REDUCED_EXIT = 250
 const LOAD_LIMIT = 2000 // never keep the site waiting for a slow or missing logo
 
