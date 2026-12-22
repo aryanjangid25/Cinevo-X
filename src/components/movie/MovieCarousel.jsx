@@ -7,7 +7,7 @@ import ErrorState from '../ui/ErrorState'
 
 const arrow = 'grid size-9 place-items-center rounded-lg border border-line bg-surface transition hover:bg-raised disabled:cursor-default disabled:opacity-30'
 
-export default function MovieCarousel({ title, movies = [], loading = false, error = null, onRetry, seeAllTo, onRemove, removeLabel, Card = MovieCard }) {
+export default function MovieCarousel({ title, movies = [], loading = false, error = null, onRetry, seeAllTo, onRemove, removeLabel, subtitle, action, Card = MovieCard }) {
   const track = useRef(null)
   const [edges, setEdges] = useState({ start: true, end: true })
 
@@ -32,8 +32,12 @@ export default function MovieCarousel({ title, movies = [], loading = false, err
   return (
     <section aria-label={title} className="container-page">
       <div className="mb-3 flex items-end justify-between gap-4">
-        <h2 className="min-w-0 text-lg font-bold sm:text-2xl">{title}</h2>
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold sm:text-2xl">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+        </div>
         <div className="flex shrink-0 items-center gap-2">
+          {action}
           {seeAllTo && <Link to={seeAllTo} className="mr-1 rounded py-2 text-sm font-bold text-muted transition hover:text-amber">See all</Link>}
           {!loading && !error && !(edges.start && edges.end) && (
             <div className="hidden gap-2 sm:flex">

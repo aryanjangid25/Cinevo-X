@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import MadeForYou from './MadeForYou'
 import MovieCarousel from './MovieCarousel'
 import { useToast } from '../../context/ToastContext'
 import useApi from '../../hooks/useApi'
@@ -9,7 +10,7 @@ import { historyToMovie, savedToMovie } from '../../lib/movies'
 // Rows that only make sense for a signed-in person. Each stays hidden until it has something to show.
 // Render this component only when someone is signed in (it fires requests on mount).
 
-function ContinueWatching() {
+function ContinueWatching({ onChange }) {
   const { data, error, loading, retry } = useApi('/history', { inProgress: true, limit: 20 })
   const { notify } = useToast()
   const [removed, setRemoved] = useState([])
@@ -22,6 +23,7 @@ function ContinueWatching() {
       if (err.status !== 404) { notify(err.message, { type: 'error' }); return }
     }
     setRemoved((ids) => [...ids, movie.id])
+    onChange()
   }
 
   return <MovieCarousel title="Continue watching" movies={movies} loading={loading} error={error} onRetry={retry}
@@ -34,27 +36,16 @@ function MyListRow({ enabled }) {
   return <MovieCarousel title="My List" movies={movies} loading={loading} error={error} onRetry={retry} seeAllTo="/my-list" />
 }
 
-function Recommended({ enabled }) {
-  const { data, error, loading, retry } = useApi('/recommendations', undefined, { enabled })
-  if (loading) return <MovieCarousel title="Recommended for you" loading />
-  if (error) return <MovieCarousel title="Recommended for you" error={error} onRetry={retry} />
-  // Nothing to personalise yet: stay out of the way (Trending below already fills the page).
-  if (!data?.personalized) return null
-  return data.sections.map((s) => (
-    <MovieCarousel key={s.id} title={s.title} movies={s.results}
-      seeAllTo={s.genres?.length ? `/movies?genre=${s.genres[0].id}` : `/movie/${s.seed.id}`} />
-  ))
-}
-
 export default function PersonalizedRows() {
-  // The heavier rows wait until the person scrolls near them.
+  // The lower rows wait until the person scrolls near them.
   const [ref, near] = useInView()
+  const [historyRevision, setHistoryRevision] = useState(0)
   return (
     <>
-      <ContinueWatching />
+      <ContinueWatching onChange={() => setHistoryRevision((n) => n + 1)} />
+      <MadeForYou historyRevision={historyRevision} />
       <div ref={ref} className="space-y-10 empty:hidden sm:space-y-14">
         <MyListRow enabled={near} />
-        <Recommended enabled={near} />
       </div>
     </>
   )

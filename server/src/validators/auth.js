@@ -1,5 +1,5 @@
 import { body } from 'express-validator'
-import { AVATAR_PRESETS } from '../models/User.js'
+import { AVATAR_PRESETS, MAX_FAVOURITE_GENRES } from '../models/User.js'
 
 export const PASSWORD_MAX_BYTES = 72 // bcrypt ignores everything after 72 bytes
 
@@ -38,6 +38,10 @@ export const resetRules = [
 export const profileRules = [
   nameField().optional(),
   body('avatar').optional().isIn(AVATAR_PRESETS).withMessage('Choose one of the available avatars.'),
+  // An empty list clears the preference. TMDB genre ids are small positive whole numbers.
+  body('favouriteGenres').optional()
+    .custom((v) => Array.isArray(v) && v.length <= MAX_FAVOURITE_GENRES && new Set(v).size === v.length && v.every((id) => Number.isInteger(id) && id > 0 && id < 1_000_000))
+    .withMessage(`Choose up to ${MAX_FAVOURITE_GENRES} different genres.`),
 ]
 export const changePasswordRules = [
   currentPasswordField('currentPassword'),

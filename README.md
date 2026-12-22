@@ -11,7 +11,9 @@ _Add images from the deployed site to `docs/screenshots/` and link them here (ho
 ## Features
 - Trending, popular, top-rated and upcoming lists, genres, search with filters, movie details and similar titles
 - Accounts with bcrypt passwords, `httpOnly` cookie sessions, password reset, profiles, user and admin roles
-- My List, Continue Watching, watch history, reviews and recommendations, stored per account
+- My List, Continue Watching, watch history and reviews, stored per account
+- **Made For You** (Cinevo Intelligence): per-person ranked recommendations with reasons, favourite-genre onboarding and a trending fallback
+  ([how it works](docs/API.md#recommendations---get-apirecommendations-user))
 - Direct-to-S3 multipart uploads with progress, cancel and resume, across one or two AWS accounts
 - A movie is "available" only after real-file verification (ffprobe), activation and admin approval
 - Video player with seeking, speed, subtitles, resume and automatic renewal of expiring links

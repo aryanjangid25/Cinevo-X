@@ -105,8 +105,9 @@ Everything here is stored in MongoDB per account; reference in [docs/API.md](API
   The details page shows "You watched 25%. Resume from 29:57." The logic that decides *when* to save (every ~15 s, on pause/seek/end, on closing the tab)
   and *where* to resume is in `src/lib/progress.js` + `src/hooks/usePlaybackProgress.js` and is unit tested; **the Phase 7 video player calls them**,
   so watching a movie now creates history, Continue Watching and resume points.
-- **Recommendations** (Home rows when signed in): "Because you like Comedy & Drama", "Because you watched X". Built from your list, history and ratings;
-  low ratings count against a genre; nothing you already saved/watched/rated is recommended back. New accounts see no personalised rows until they have activity.
+- **Made For You** (Home, signed in): 20 films ranked from your favourite genres, list, history and ratings, each with a short reason, plus up to two
+  "Because you ..." rows. Choose genres from the home row or Account > Edit profile. New accounts see this week's trending films until there is something to go on.
+  It reloads when you change My List, Continue watching or your genres.
 - **Reviews** (movie details page): 1-5 star rating with optional text, average from CineVerse members, edit and delete your own review (with confirmation),
   "show more". Only signed-in members can write; only the author can edit; admins can delete for moderation. Review text is shown as plain text.
 - **Search & filters** (`/search`): title search with debounce plus **genre**, **release year** and **sort** (best match, most popular, highest rated, newest).
@@ -234,7 +235,8 @@ Known issues and trade-offs:
 ## Limitations (Phase 5, still true)
 - (Resolved in Phase 7: the player now creates watch history.) The API, Continue Watching/History pages and the progress
   logic are finished and tested; to see them with data before then, send progress with the API (e.g. `PUT /api/history/<tmdbId>` while signed in).
-- Recommendations come from TMDB's popularity and "recommendations" data, restricted to the genres you favour; with very little activity they are broad.
+- Recommendations are content-based (genres, keywords, TMDB's own suggestions), not learned from other members; with very little activity they are broad.
+- Recommendations consider the 15 most recent saves, watches and ratings, and are not paginated.
 - Search text + genre/sort looks at the top 100 matches only (see above). "Highest rated" needs 200+ votes when browsing without text.
 - Progress saves are write requests and share the per-IP write limit (default 60/min); one viewer uses about 4/min.
 - Removing items while paging through a very long history can skip one item on the next page (offset pagination).
@@ -284,20 +286,20 @@ The server adds a 5-minute in-memory cache (with request de-duplication), per-IP
 `/` `/available` `/movies?list=&genre=` `/categories` `/search?q=&genre=&year=&sort=` `/movie/:id` `/login` `/signup` `/forgot-password` `/reset-password?token=`; sign-in required: `/watch/:id` `/my-list` `/history` `/profile`; admin only: `/admin` `/admin/movies` `/admin/videos` `/admin/users` `/admin/storage` `/admin/analytics`; and a 404 page.
 
 ## Tests
-`npm test` runs the client logic tests (`npm run test:client`, 43 tests, no setup) and then the server suites (`npm run test:server`, **402 tests run with no database**; the MongoDB-backed suites below add ~160 more and are skipped unless `TEST_MONGODB_URI` is set):
+`npm test` runs the client logic tests (`npm run test:client`, 43 tests, no setup) and then the server suites (`npm run test:server`, the MongoDB-free suites need no setup; the MongoDB-backed suites below add ~160 more and are skipped unless `TEST_MONGODB_URI` is set):
 
 | Suite | Tests | Needs |
 | --- | --- | --- |
 | `api.test.js` TMDB proxy | 29 | nothing (mock TMDB) |
 | `discover.test.js` search/filters (Phase 5) | 31 | nothing |
-| `taste.test.js` recommendation scoring (Phase 5) | 9 | nothing |
+| `taste.test.js` recommendation scoring and ranking | 16 | nothing |
 | `storage.test.js` S3 config/usage/multipart (Phase 6) | 26 | nothing (fake S3 under the real AWS SDK) |
 | `uploads.test.js` upload flow (Phase 6) | 30 | nothing |
 | `media.test.js` **verification rules, real ffprobe on real files**, Range/token/subtitle helpers, signed S3 + CloudFront links (Phase 7) | 27 | ffmpeg (skipped without it) |
 | `security.test.js` **Phase 9**: 250 checks of the real app (authorisation of all 76 routes, hostile input, CORS/CSRF/headers, token forgery, rate limits, data leaks, production config) | 250 | nothing (user lookup stubbed) |
 | `db.test.js` backend rules, roles, validation, availability | 43 | MongoDB |
 | `auth.test.js` Phase 4 | 32 | MongoDB |
-| `personalization.test.js` Phase 5 | 30 | MongoDB |
+| `personalization.test.js` My List, history, reviews, recommendations | 36 | MongoDB |
 | `admin.test.js` **Phase 8**: dashboard numbers, movie list/filters, TMDB images, featured flag, user details, suspend/reactivate, role change with password, self-change and last-admin protection | 25 | MongoDB |
 | `playback.test.js` **Phase 7 API**: verification over signed links, every availability gate, signed/CloudFront/proxy playback, Range streaming, expiry, subtitles, play counts | 34 | MongoDB + ffmpeg |
 

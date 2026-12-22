@@ -7,6 +7,7 @@ const GENRES = [
   { id: 878, name: 'Science Fiction' }, { id: 27, name: 'Horror' },
 ]
 const PAGE_SIZE = 20
+const keywordOf = (id) => 500 + (id % 4) // one synthetic keyword per movie
 const TOTAL_PAGES = 3
 
 // Release years cycle through these. 2024 is deliberately absent: db.test.js owns that year for its own fixtures.
@@ -68,6 +69,8 @@ export function startMockTmdb({ port = 0 } = {}) {
       const raw = q.get('with_genres') || ''
       const wanted = raw.split(/[,|]/).filter(Boolean).map(Number)
       const matchesGenre = (m) => !wanted.length || (raw.includes('|') ? wanted.some((g) => m.genre_ids.includes(g)) : wanted.every((g) => m.genre_ids.includes(g)))
+      const keywords = (q.get('with_keywords') || '').split('|').filter(Boolean).map(Number) // OR, like TMDB
+      const matchesKeyword = (m) => !keywords.length || keywords.includes(keywordOf(m.id))
       const year = q.get('primary_release_year')
       const minVotes = Number(q.get('vote_count.gte') || 0)
       const latest = q.get('primary_release_date.lte')
@@ -77,7 +80,7 @@ export function startMockTmdb({ port = 0 } = {}) {
         'vote_average.desc': (a, b) => b.vote_average - a.vote_average,
         'primary_release_date.desc': (a, b) => b.release_date.localeCompare(a.release_date),
       }[sort] ?? null
-      return json(200, page(n, (m) => matchesGenre(m) && (!year || m.release_date.startsWith(year)) && m.vote_count >= minVotes && (!latest || m.release_date <= latest), 0, order))
+      return json(200, page(n, (m) => matchesGenre(m) && matchesKeyword(m) && (!year || m.release_date.startsWith(year)) && m.vote_count >= minVotes && (!latest || m.release_date <= latest), 0, order))
     }
     if (p === '/search/movie') {
       const term = (q.get('query') || '').toLowerCase()
@@ -114,6 +117,7 @@ export function startMockTmdb({ port = 0 } = {}) {
         tagline: 'A synthetic tagline.',
         runtime: 125,
         status: 'Released',
+        ...(q.get('append_to_response')?.includes('keywords') && { keywords: { keywords: [{ id: keywordOf(id), name: `keyword ${keywordOf(id)}` }] } }),
         credits: {
           cast: Array.from({ length: 15 }, (_, i) => ({ id: i + 1, name: `Actor ${i + 1}`, character: `Role ${i + 1}`, profile_path: i === 0 ? null : `/actor${i}.jpg` })),
           crew: [{ id: 99, name: 'Dana Director', job: 'Director' }, { id: 98, name: 'Pat Producer', job: 'Producer' }],

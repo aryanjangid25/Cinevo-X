@@ -13,6 +13,7 @@ import { formatRating, formatYear, hasRating } from '../../lib/format'
 // Optional extras, used by Continue Watching and Watch History:
 //   movie.progress (0..1)  draws a progress bar over the poster
 //   movie.caption          replaces the rating/date line (e.g. "Watched yesterday")
+//   movie.reason           an extra line saying why it is recommended
 //   onRemove(movie)        shows a remove button; `removeLabel` names the action for screen readers
 export default function MovieCard({ movie, onRemove, removeLabel = 'Remove' }) {
   const [preview, setPreview] = useState(false)
@@ -58,9 +59,11 @@ export default function MovieCard({ movie, onRemove, removeLabel = 'Remove' }) {
           <span className="truncate">{[formatYear(movie), movie.genres?.[0]?.name].filter(Boolean).join(' · ')}</span>
         </p>
       )}
+      {movie.reason && <p className="mt-0.5 line-clamp-2 text-xs text-cream/70" title={movie.reason}>{movie.reason}</p>}
       {preview && (
         <Modal open onClose={() => setPreview(false)} title={movie.title}>
           <MovieMeta movie={movie} />
+          {movie.reason && <p className="mt-3 text-sm font-bold text-amber">{movie.reason}</p>}
           <p className="my-4 leading-relaxed">{movie.overview || 'No synopsis is available for this title yet.'}</p>
           <div className="flex flex-wrap gap-3">
             {available && <Button to={`/watch/${movie.id}`}><Play size={16} fill="currentColor" /> Watch now</Button>}
