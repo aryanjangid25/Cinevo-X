@@ -55,7 +55,7 @@ export default function Home() {
           : trending.error ? <div className="container-page pt-24"><ErrorState error={trending.error} title="Could not load featured movies" onRetry={trending.retry} /></div>
             : featured.length > 0 && <HeroBanner movies={featured} />}
 
-      <div className="mt-4 space-y-10">
+      <div className="mt-8 space-y-10 sm:space-y-14">
         {/* keyed by account so rows never show another person's data after switching accounts */}
         {user && <PersonalizedRows key={user.id} />}
         <AvailableRow />

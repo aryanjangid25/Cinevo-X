@@ -4,9 +4,8 @@ import MovieCard from './MovieCard'
 import { MovieCardSkeleton, MovieGridSkeleton } from './MovieSkeletons'
 import ErrorState from '../ui/ErrorState'
 import Button from '../ui/Button'
+import { GRID_CLASS } from '../../lib/movies'
 import useInfiniteMovies from '../../hooks/useInfiniteMovies'
-
-const gridClass = 'grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
 
 // Re-creating the observer after every page makes it report the current state again,
 // so a tall viewport keeps loading until the sentinel is pushed off screen.
@@ -44,7 +43,7 @@ export default function InfiniteMovieGrid({ path, params, empty, summary, map, f
   return (
     <div>
       {summary && <div className="mb-4 text-muted" aria-live="polite">{summary(total)}</div>}
-      <div className={gridClass}>
+      <div className={GRID_CLASS}>
         {items.map((m) => <Card key={m.id} movie={m} onRemove={handleRemove} removeLabel={removeLabel} />)}
         {loadingMore && Array.from({ length: 6 }, (_, i) => <MovieCardSkeleton key={`s${i}`} />)}
       </div>

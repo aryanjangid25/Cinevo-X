@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { LoaderCircle, Search as SearchIcon, SearchX, SlidersHorizontal, X } from 'lucide-react'
+import { SearchX, SlidersHorizontal } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
 import EmptyState from '../components/ui/EmptyState'
 import Button from '../components/ui/Button'
 import InfiniteMovieGrid from '../components/movie/InfiniteMovieGrid'
+import SearchBar from '../components/movie/SearchBar'
+import FilterSelect from '../components/movie/FilterSelect'
 import useApi from '../hooks/useApi'
 import useDebouncedValue from '../hooks/useDebouncedValue'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 
 const SORT_LABELS = { relevance: 'Best match', popularity: 'Most popular', rating: 'Highest rated', newest: 'Newest' }
 const MIN_YEAR = 1900
-const select = 'w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-cream'
 
 export default function Search() {
   useDocumentTitle('Search')
@@ -68,35 +69,20 @@ export default function Search() {
   return (
     <div className="container-page pt-24">
       <PageHeader title="Search" />
-      <form role="search" onSubmit={(e) => e.preventDefault()} className="relative mb-4">
-        <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={20} />
-        <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoFocus maxLength={100}
-          aria-label="Search movies" placeholder="Search by movie title"
-          className="h-14 w-full rounded-full border border-line bg-surface pl-12 pr-14 text-lg placeholder:text-muted [&::-webkit-search-cancel-button]:hidden" />
-        {waiting && <LoaderCircle size={20} className="absolute right-14 top-1/2 -translate-y-1/2 animate-spin text-muted" aria-label="Searching" />}
-        {text && (
-          <button type="button" onClick={() => setText('')} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-2 hover:bg-white/10"><X size={20} /></button>
-        )}
-      </form>
+      <SearchBar value={text} onChange={setText} waiting={waiting} />
 
       <div role="group" aria-label="Filters" className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto] sm:items-end">
-        <label className="text-sm text-muted">Genre
-          <select value={genreParam} onChange={(e) => setFilter('genre', e.target.value)} className={`${select} mt-1`}>
-            <option value="">All genres</option>
-            {genres.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-        </label>
-        <label className="text-sm text-muted">Release year
-          <select value={yearParam} onChange={(e) => setFilter('year', e.target.value)} className={`${select} mt-1`}>
-            <option value="">Any year</option>
-            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
-        </label>
-        <label className="text-sm text-muted">Sort by
-          <select value={sortParam} onChange={(e) => setFilter('sort', e.target.value === sortOptions[0] ? '' : e.target.value)} className={`${select} mt-1`}>
-            {sortOptions.map((s) => <option key={s} value={s}>{SORT_LABELS[s]}</option>)}
-          </select>
-        </label>
+        <FilterSelect label="Genre" value={genreParam} onChange={(v) => setFilter('genre', v)}>
+          <option value="">All genres</option>
+          {genres.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </FilterSelect>
+        <FilterSelect label="Release year" value={yearParam} onChange={(v) => setFilter('year', v)}>
+          <option value="">Any year</option>
+          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </FilterSelect>
+        <FilterSelect label="Sort by" value={sortParam} onChange={(v) => setFilter('sort', v === sortOptions[0] ? '' : v)}>
+          {sortOptions.map((o) => <option key={o} value={o}>{SORT_LABELS[o]}</option>)}
+        </FilterSelect>
         <Button variant="ghost" onClick={reset} disabled={!filtered} className="sm:mb-px"><SlidersHorizontal size={16} /> Reset filters</Button>
       </div>
       {refined && <p className="-mt-3 mb-5 text-xs text-muted">Genre and sorting apply to the 100 best matches for “{debounced}”.</p>}

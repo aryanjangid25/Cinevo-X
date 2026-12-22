@@ -5,7 +5,7 @@ import MovieCard from './MovieCard'
 import { CarouselSkeleton } from './MovieSkeletons'
 import ErrorState from '../ui/ErrorState'
 
-const arrow = 'grid size-9 place-items-center rounded-full bg-raised transition hover:bg-line disabled:opacity-30'
+const arrow = 'grid size-9 place-items-center rounded-lg border border-line bg-surface transition hover:bg-raised disabled:cursor-default disabled:opacity-30'
 
 export default function MovieCarousel({ title, movies = [], loading = false, error = null, onRetry, seeAllTo, onRemove, removeLabel, Card = MovieCard }) {
   const track = useRef(null)
@@ -31,11 +31,11 @@ export default function MovieCarousel({ title, movies = [], loading = false, err
 
   return (
     <section aria-label={title} className="container-page">
-      <div className="mb-3 flex items-center justify-between gap-4">
-        <h2 className="text-xl font-extrabold sm:text-2xl">{title}</h2>
-        <div className="flex items-center gap-2">
-          {seeAllTo && <Link to={seeAllTo} className="mr-1 text-sm font-bold text-amber hover:underline">See all</Link>}
-          {!loading && !error && (
+      <div className="mb-3 flex items-end justify-between gap-4">
+        <h2 className="min-w-0 text-lg font-bold sm:text-2xl">{title}</h2>
+        <div className="flex shrink-0 items-center gap-2">
+          {seeAllTo && <Link to={seeAllTo} className="mr-1 rounded py-2 text-sm font-bold text-muted transition hover:text-amber">See all</Link>}
+          {!loading && !error && !(edges.start && edges.end) && (
             <div className="hidden gap-2 sm:flex">
               <button type="button" className={arrow} disabled={edges.start} onClick={() => scroll(-1)} aria-label={`Scroll ${title} left`}><ChevronLeft size={20} /></button>
               <button type="button" className={arrow} disabled={edges.end} onClick={() => scroll(1)} aria-label={`Scroll ${title} right`}><ChevronRight size={20} /></button>
@@ -46,9 +46,9 @@ export default function MovieCarousel({ title, movies = [], loading = false, err
       {error ? <ErrorState compact error={error} title={`Could not load ${title}`} onRetry={onRetry} />
         : loading ? <CarouselSkeleton />
           : (
-            <div ref={track} onScroll={update} className="no-scrollbar -mx-1 flex snap-x snap-mandatory scroll-px-1 gap-4 overflow-x-auto px-1 py-2">
+            <div ref={track} onScroll={update} className="no-scrollbar -mx-1 flex snap-x snap-mandatory scroll-px-1 gap-3 overflow-x-auto overscroll-x-contain sm:gap-4 px-1 py-2">
               {movies.map((m) => (
-                <div key={m.id} className="w-[42%] shrink-0 snap-start sm:w-44 lg:w-48"><Card movie={m} onRemove={onRemove} removeLabel={removeLabel} /></div>
+                <div key={m.id} className="w-[44%] shrink-0 snap-start sm:w-44 lg:w-48"><Card movie={m} onRemove={onRemove} removeLabel={removeLabel} /></div>
               ))}
             </div>
           )}

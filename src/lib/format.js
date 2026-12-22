@@ -14,6 +14,8 @@ export const formatRating = (movie) => (hasRating(movie) ? movie.rating.toFixed(
 // Saved entries from older versions may only know the year, so fall back to it rather than printing "TBA".
 export const formatRelease = (movie) => (movie.releaseDate ? formatDate(movie.releaseDate) : movie.year ? String(movie.year) : 'TBA')
 
+export const formatYear = (movie) => movie.releaseDate?.slice(0, 4) || (movie.year ? String(movie.year) : 'TBA')
+
 // 3725 -> "1:02:05", 605 -> "10:05"
 export function formatClock(totalSeconds) {
   const s = Math.max(0, Math.floor(totalSeconds || 0))

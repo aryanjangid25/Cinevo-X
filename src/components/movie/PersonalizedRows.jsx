@@ -52,7 +52,7 @@ export default function PersonalizedRows() {
   return (
     <>
       <ContinueWatching />
-      <div ref={ref} className="space-y-10 empty:hidden">
+      <div ref={ref} className="space-y-10 empty:hidden sm:space-y-14">
         <MyListRow enabled={near} />
         <Recommended enabled={near} />
       </div>
