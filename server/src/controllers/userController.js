@@ -6,11 +6,11 @@ import { bodyOf, pageOf, paginationOf, paramsOf, queryOf } from '../validators/c
 
 export const getMe = (req, res) => res.json(req.user)
 
-// Only name and avatar are editable. E-mail changes need an e-mail verification flow, and role/status
+// Only name, avatar and favourite genres are editable. E-mail changes need an e-mail verification flow, and role/status
 // are never user-editable.
 export async function updateMe(req, res) {
   const changes = bodyOf(req)
-  if (!Object.keys(changes).length) throw new HttpError(400, 'Nothing to update. Send a name or an avatar.')
+  if (!Object.keys(changes).length) throw new HttpError(400, 'Nothing to update. Send a name, an avatar or favourite genres.')
   Object.assign(req.user, changes)
   await req.user.save()
   res.json({ user: req.user })
@@ -41,7 +41,7 @@ export async function listUsers(req, res) {
   }
   const paging = paginationOf(req)
   const [results, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1, _id: -1 }).skip(paging.skip).limit(paging.limit),
+    User.find(filter).select('-favouriteGenres').sort({ createdAt: -1, _id: -1 }).skip(paging.skip).limit(paging.limit),
     User.countDocuments(filter),
   ])
   res.json(pageOf(results, total, paging))
@@ -52,7 +52,7 @@ export async function listUsers(req, res) {
 // Account details plus a little of what the person does on CineVerse (counts only, never their list contents).
 export async function getUser(req, res) {
   const { id } = paramsOf(req)
-  const user = await User.findById(id)
+  const user = await User.findById(id).select('-favouriteGenres')
   if (!user) throw new HttpError(404, 'User not found.')
   const [watchlist, history, reviews, lastWatched] = await Promise.all([
     Watchlist.countDocuments({ user: id }),
@@ -76,7 +76,7 @@ export const updateUser = (config) => async (req, res) => {
   if (role === undefined && status === undefined) throw new HttpError(400, 'Nothing to update. Send a role or a status.')
   if (String(id) === String(req.user._id)) throw new HttpError(409, 'You cannot change your own role or status. Ask another admin to do it.')
 
-  const target = await User.findById(id)
+  const target = await User.findById(id).select('-favouriteGenres')
   if (!target) throw new HttpError(404, 'User not found.')
   const roleChanged = role !== undefined && role !== target.role
   const statusChanged = status !== undefined && status !== target.status

@@ -3,10 +3,11 @@ import { api, buildPath, isAbort } from '../lib/api'
 
 // Loads one endpoint. Status is derived from which request the stored result belongs to,
 // so changing the path/params shows "loading" immediately without setState-in-effect.
-export default function useApi(path, params, { enabled = true } = {}) {
+// Changing `version` reloads the same request but keeps showing the previous answer until the new one arrives.
+export default function useApi(path, params, { enabled = true, version = '' } = {}) {
   const key = buildPath(path, params)
   const [attempt, setAttempt] = useState(0)
-  const requestId = `${key}#${attempt}`
+  const requestId = `${key}#${attempt}#${version}`
   const [result, setResult] = useState({ id: null })
 
   useEffect(() => {
@@ -20,10 +21,11 @@ export default function useApi(path, params, { enabled = true } = {}) {
   }, [key, requestId, enabled])
 
   const settled = result.id === requestId
+  const refreshing = !settled && version !== '' && result.data !== undefined && result.id?.startsWith(`${key}#${attempt}#`)
   return {
-    data: settled ? result.data : undefined,
+    data: settled || refreshing ? result.data : undefined,
     error: settled ? result.error : undefined,
-    loading: !settled,
+    loading: !settled && !refreshing,
     retry: () => setAttempt((n) => n + 1),
   }
 }

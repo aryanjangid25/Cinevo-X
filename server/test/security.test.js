@@ -56,7 +56,7 @@ const PUBLIC = new Set([
   'GET /api/categories', 'GET /api/reviews/movie/:tmdbId',
   'GET /api/stream/:id', 'HEAD /api/stream/:id', // authorised by a signed playback token, not a session
   'GET /api/movies/config', 'GET /api/movies/genres', 'GET /api/movies/search', 'GET /api/movies/discover',
-  'GET /api/movies/:id/similar', 'GET /api/movies/:key', // TMDB proxy (no database, no user data)
+  'GET /api/movies/:id/similar', 'GET /api/movies/mood/:mood', 'GET /api/movies/:key', // TMDB proxy (no database, no user data)
 ])
 // Signed-in members may use these; everything else that is not public is admin-only.
 const MEMBER_PREFIXES = ['/api/history', '/api/watchlist', '/api/playback', '/api/recommendations', '/api/reviews', '/api/users/me']

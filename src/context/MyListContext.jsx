@@ -29,6 +29,7 @@ export function MyListProvider({ children }) {
   const [loaded, setLoaded] = useState({ userId: null, ids: EMPTY })
   const pending = useRef(new Set()) // ids with a request in flight: ignore double clicks
   const latest = useRef(EMPTY)
+  const [revision, setRevision] = useState(0) // bumps after each change the server accepted
 
   useEffect(() => {
     if (!userId) return undefined
@@ -79,6 +80,7 @@ export function MyListProvider({ children }) {
       } else {
         await api('/watchlist', { method: 'POST', body: { tmdbId: movie.id } })
       }
+      setRevision((n) => n + 1)
       notify(wasSaved ? `Removed “${movie.title}” from My List.` : `Added “${movie.title}” to My List.`)
     } catch (err) {
       setSaved(movie.id, wasSaved)
@@ -93,7 +95,8 @@ export function MyListProvider({ children }) {
     count: ids.size,
     ready: loaded.userId === userId,
     toggle,
-  }), [ids, loaded.userId, userId, toggle])
+    revision,
+  }), [ids, loaded.userId, userId, toggle, revision])
   return <MyListContext value={value}>{children}</MyListContext>
 }
 

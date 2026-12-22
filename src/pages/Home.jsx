@@ -1,5 +1,6 @@
 import HeroBanner from '../components/movie/HeroBanner'
 import MovieCarousel from '../components/movie/MovieCarousel'
+import MoodPicker from '../components/movie/MoodPicker'
 import MovieRow from '../components/movie/MovieRow'
 import PersonalizedRows from '../components/movie/PersonalizedRows'
 import AvailableCard from '../components/movie/AvailableCard'
@@ -61,6 +62,10 @@ export default function Home() {
         <AvailableRow />
         <MovieCarousel title="Trending this week" movies={trending.data?.results ?? []} loading={trending.loading}
           error={trending.error} onRetry={trending.retry} seeAllTo="/movies?list=trending" />
+        <section aria-labelledby="mood-heading" className="container-page">
+          <h2 id="mood-heading" className="mb-3 text-lg font-bold sm:text-2xl">Discover by Mood</h2>
+          <MoodPicker />
+        </section>
         <MovieRow lazy title="Popular" path="/movies/popular" seeAllTo="/movies?list=popular" />
         <MovieRow lazy title="Top rated" path="/movies/top-rated" seeAllTo="/movies?list=top-rated" />
         <MovieRow lazy title="Upcoming" path="/movies/upcoming" seeAllTo="/movies?list=upcoming" />

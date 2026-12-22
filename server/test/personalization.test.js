@@ -263,9 +263,83 @@ describe('Phase 5: personalisation', { skip }, () => {
       assert.match(res.res.headers.get('cache-control'), /no-store/)
     })
 
-    it('is honest about having nothing to go on for a brand-new user', async () => {
+    it('gives a brand-new user trending titles and says they are not personalised', async () => {
       const u = await newUser()
-      assert.deepEqual((await get('/api/recommendations', { as: u })).body, { personalized: false, genres: [], sections: [] })
+      const { body } = await get('/api/recommendations', { as: u })
+      assert.equal(body.personalized, false)
+      assert.equal(body.basis, 'trending')
+      assert.deepEqual(body.genres, [])
+      assert.deepEqual(body.sections.map((s) => s.id), ['made-for-you'])
+      assert.equal(body.sections[0].results.length, 20)
+      assert.equal(body.sections[0].results[0].id, 1001, 'TMDB trending order is kept')
+      assert.ok(body.sections[0].results.every((m) => m.reason === 'Trending this week'))
+    })
+
+    it('uses onboarding favourite genres before there is any activity', async () => {
+      const u = await newUser()
+      const saved = await patch('/api/users/me', { favouriteGenres: [27] }, { as: u })
+      assert.equal(saved.status, 200)
+      assert.deepEqual(saved.body.user.favouriteGenres, [27])
+      const { body } = await get('/api/recommendations', { as: await User.findById(u._id) })
+      assert.equal(body.basis, 'preferences')
+      assert.equal(body.personalized, true)
+      assert.deepEqual(body.favouriteGenres, [{ id: 27, name: 'Horror' }])
+      const [main] = body.sections
+      const horror = main.results.filter((m) => m.genres.some((g) => g.id === 27))
+      assert.ok(horror.length >= 10)
+      assert.deepEqual(main.results.slice(0, horror.length).map((m) => m.id), horror.map((m) => m.id), 'matches rank above filler')
+      assert.equal(main.results[0].reason, 'Based on your favourite genres: Horror')
+    })
+
+    it('validates favourite genres, lets them be cleared, and requires sign-in', async () => {
+      const u = await newUser()
+      for (const favouriteGenres of ['27', [0], [-1], [1.5], ['27'], [27, 27], [{ $gt: 0 }], [1, 2, 3, 4, 5, 6, 7, 8, 9], null]) {
+        assert.equal((await patch('/api/users/me', { favouriteGenres }, { as: u })).status, 400, JSON.stringify(favouriteGenres))
+      }
+      assert.equal((await patch('/api/users/me', { favouriteGenres: [27] })).status, 401)
+      await patch('/api/users/me', { favouriteGenres: [27] }, { as: u })
+      const cleared = await patch('/api/users/me', { favouriteGenres: [] }, { as: u })
+      assert.deepEqual(cleared.body.user.favouriteGenres, [])
+    })
+
+    it('keeps favourite genres out of admin views of other accounts', async () => {
+      const admin = await newUser({ role: 'admin' })
+      const u = await newUser({ favouriteGenres: [27] })
+      assert.equal((await get(`/api/users/${u._id}`, { as: admin })).body.user.favouriteGenres, undefined)
+      const list = (await get(`/api/users?q=${encodeURIComponent(u.email)}`, { as: admin })).body.results
+      assert.equal(list[0].favouriteGenres, undefined)
+      assert.equal((await patch(`/api/users/${u._id}`, { status: 'suspended' }, { as: admin })).body.user.favouriteGenres, undefined)
+      assert.deepEqual((await User.findById(u._id)).favouriteGenres.toObject(), [27], 'the stored preference is untouched')
+    })
+
+    it('explains picks by what you enjoyed and by shared keywords', async () => {
+      const u = await newUser()
+      await post('/api/reviews', { tmdbId: 1002, rating: 5 }, { as: u })
+      mock.requests.length = 0
+      const { body } = await get('/api/recommendations', { as: u })
+      const reasons = body.sections[0].results.map((m) => m.reason)
+      assert.ok(reasons.includes('Because you enjoyed Mock Movie 2'))
+      assert.ok(mock.requests.some((r) => r.path === '/discover/movie' && r.query.with_keywords), 'keywords of the liked film drive a search')
+    })
+
+    it('can include saved titles when asked, but never watched ones', async () => {
+      const u = await newUser()
+      await post('/api/watchlist', { tmdbId: 1001 }, { as: u })
+      await post('/api/watchlist', { tmdbId: 1006 }, { as: u })
+      await put('/api/history/1011', { positionSeconds: 90, durationSeconds: 100 }, { as: u })
+      const without = allIds((await get('/api/recommendations', { as: u })).body)
+      const withSaved = allIds((await get('/api/recommendations?includeSaved=true', { as: u })).body)
+      assert.ok(![1001, 1006, 1011].some((id) => without.includes(id)))
+      assert.ok(withSaved.includes(1001) || withSaved.includes(1006))
+      assert.ok(!withSaved.includes(1011))
+      assert.equal((await get('/api/recommendations?includeSaved=maybe', { as: u })).status, 400)
+    })
+
+    it('ignores any attempt to ask for someone else\'s recommendations', async () => {
+      const a = await newUser(); const b = await newUser()
+      await post('/api/watchlist', { tmdbId: 1003 }, { as: b })
+      const { body } = await get(`/api/recommendations?userId=${b._id}&user=${b._id}`, { as: a })
+      assert.equal(body.basis, 'trending', 'the session decides whose data is used')
     })
 
     it('recommends by the genres of what you saved, never repeating what you already have', async () => {
@@ -275,10 +349,10 @@ describe('Phase 5: personalisation', { skip }, () => {
       const { body } = await get('/api/recommendations', { as: u })
       assert.equal(body.personalized, true)
       assert.deepEqual(body.genres.map((g) => g.name), ['Comedy', 'Drama'])
-      const genreSection = body.sections.find((s) => s.id === 'genres')
-      assert.equal(genreSection.title, 'Because you like Comedy & Drama')
-      assert.ok(genreSection.results.length >= 6)
-      assert.ok(genreSection.results.every((m) => m.genres.some((g) => g.id === 35) && m.genres.some((g) => g.id === 18)), 'every title has both liked genres')
+      const [main] = body.sections
+      assert.equal(main.title, 'Made For You')
+      assert.ok(main.results[0].genres.some((g) => g.id === 35 || g.id === 18), 'a liked genre ranks first')
+      assert.ok(main.results.every((m) => m.reason), 'every pick says why')
       const ids = allIds(body)
       assert.ok(!ids.includes(1001) && !ids.includes(1006), 'saved movies are not recommended back')
       assert.equal(new Set(ids).size, ids.length, 'a title appears in only one section')

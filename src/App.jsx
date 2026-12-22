@@ -46,6 +46,7 @@ const router = createBrowserRouter([
       { path: '/', element: <Home /> },
       page('/available', () => import('./pages/Available')),
       page('/watch/:id', () => import('./pages/Watch'), RequireAuth),
+      page('/moods', () => import('./pages/Moods')),
       page('/movies', () => import('./pages/Movies')),
       page('/categories', () => import('./pages/Categories')),
       page('/my-list', () => import('./pages/MyList'), RequireAuth),

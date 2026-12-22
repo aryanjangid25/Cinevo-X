@@ -1,7 +1,7 @@
 // Phase 5: the rules that turn a user's activity into a taste profile (pure functions, no I/O).
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildTasteProfile, mergeSignals, watchWeight, WEIGHTS } from '../src/services/taste.js'
+import { buildTasteProfile, explain, genreScores, mergeSignals, pickTop, rankCandidates, watchWeight, WEIGHTS } from '../src/services/taste.js'
 
 const action = { id: 28, name: 'Action' }
 const drama = { id: 18, name: 'Drama' }
@@ -69,5 +69,58 @@ describe('buildTasteProfile', () => {
     const profile = buildTasteProfile([sig(1, 3, [])])
     assert.deepEqual(profile.topGenres, [])
     assert.equal(profile.seeds.length, 1, 'a title can still seed "because you watched" without known genres')
+  })
+})
+
+describe('favourites and low ratings', () => {
+  it('counts a favourite genre even with no activity', () => {
+    assert.deepEqual(buildTasteProfile([], [horror]).topGenres.map((g) => g.name), ['Horror'])
+  })
+
+  it('lets a low rating override having watched and saved the same film, whatever the order', () => {
+    const watched = { tmdbId: 1, title: 'A', weight: 3, reason: 'watched', enjoyed: true, genres: [action] }
+    const low = { tmdbId: 1, title: 'A', weight: -3, reason: 'watched', veto: true, genres: [] }
+    for (const entries of [[watched, low], [low, watched]]) {
+      const [m] = mergeSignals(entries)
+      assert.equal(m.weight, -3)
+      assert.ok(!m.enjoyed)
+    }
+  })
+})
+
+const cand = (id, genreIds, extra = {}) => ({ raw: { id, genre_ids: genreIds, vote_average: 7, vote_count: 500, popularity: 10, ...extra.raw }, seeds: extra.seeds ?? [], themes: extra.themes ?? [] })
+const seed = { tmdbId: 9, title: 'Seed', weight: 4, reason: 'liked', enjoyed: true }
+
+describe('rankCandidates', () => {
+  const scores = genreScores([sig(1, 4, [action]), sig(2, -3, [horror])])
+
+  it('ranks liked genres and seed matches first and drops disliked genres', () => {
+    const ranked = rankCandidates([cand(1, [18]), cand(2, [28]), cand(3, [27]), cand(4, [28], { seeds: [seed] })], { scores })
+    assert.deepEqual(ranked.map((c) => c.raw.id), [4, 2, 1])
+  })
+
+  it('does not let a single perfect vote beat a well-rated film', () => {
+    const ranked = rankCandidates([cand(1, [28], { raw: { vote_average: 10, vote_count: 1 } }), cand(2, [28], { raw: { vote_average: 8.5, vote_count: 5000 } })], { scores })
+    assert.equal(ranked[0].raw.id, 2)
+  })
+
+  it('drops widely voted-on films with a poor average, but not ones too new to judge', () => {
+    const ranked = rankCandidates([cand(1, [28], { raw: { vote_average: 3, vote_count: 500 } }), cand(2, [28], { raw: { vote_average: 0, vote_count: 2 } })], { scores })
+    assert.deepEqual(ranked.map((c) => c.raw.id), [2])
+  })
+
+  it('stops one seed title filling the whole row', () => {
+    const many = Array.from({ length: 12 }, (_, i) => cand(i + 1, [28], { seeds: [seed] }))
+    assert.equal(pickTop(many, 20).length, 8)
+  })
+
+  it('explains each pick truthfully', () => {
+    const context = { scores, favouriteIds: new Set() }
+    assert.equal(explain(cand(1, [28], { seeds: [seed] }), context), 'Because you enjoyed Seed')
+    assert.equal(explain(cand(1, [28], { seeds: [{ ...seed, enjoyed: false, reason: 'saved' }] }), context), 'Because you saved Seed')
+    assert.equal(explain(cand(1, [28], { themes: [seed] }), context), 'Shares themes with Seed')
+    assert.equal(explain(cand(1, [28]), context), 'Because you like Action')
+    assert.equal(explain(cand(1, [28]), { scores, favouriteIds: new Set([28]) }), 'Based on your favourite genres: Action')
+    assert.equal(explain(cand(1, [35]), context), 'Trending this week')
   })
 })
