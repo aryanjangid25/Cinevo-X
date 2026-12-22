@@ -4,6 +4,7 @@ import { cleanJson } from './plugins.js'
 export const USER_ROLES = ['user', 'admin']
 export const USER_STATUSES = ['active', 'suspended']
 // Preset avatars (rendered by the frontend as initials on a coloured background).
+export const MAX_FAVOURITE_GENRES = 8
 export const AVATAR_PRESETS = ['amber', 'ember', 'violet', 'teal', 'rose', 'sky', 'lime', 'slate']
 
 const userSchema = new mongoose.Schema(
@@ -30,6 +31,12 @@ const userSchema = new mongoose.Schema(
     avatar: { type: String, enum: AVATAR_PRESETS, default: 'amber' },
     role: { type: String, enum: USER_ROLES, default: 'user', index: true },
     status: { type: String, enum: USER_STATUSES, default: 'active' },
+    // Onboarding taste preference (TMDB genre ids), used by recommendations before and alongside real activity.
+    favouriteGenres: {
+      type: [Number],
+      default: [],
+      validate: [(v) => v.length <= MAX_FAVOURITE_GENRES, `Choose at most ${MAX_FAVOURITE_GENRES} genres.`],
+    },
     avatarUrl: { type: String, trim: true, maxlength: 500, default: '' },
     lastLoginAt: Date,
   },

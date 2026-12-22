@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Pencil, UserRound } from 'lucide-react'
 import Panel from './Panel'
+import FavouriteGenres from './FavouriteGenres'
 import Avatar, { AVATARS } from '../ui/Avatar'
 import Button from '../ui/Button'
 import FieldsForm from '../ui/FieldsForm'
@@ -48,17 +49,20 @@ export default function EditProfile() {
   const { user } = useAuth()
   const [editing, setEditing] = useState(false)
   return (
-    <Panel title="Personal information" description="Your name and avatar appear on your reviews."
-      action={!editing && <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil size={15} aria-hidden="true" /> Edit</Button>}>
-      {editing ? <Editor onDone={() => setEditing(false)} /> : (
-        <div className="flex items-center gap-4">
-          <Avatar user={user} size="xl" />
-          <dl className="min-w-0 space-y-3">
-            <div><dt className="text-xs text-muted">Full name</dt><dd className="break-words font-bold">{user.name}</dd></div>
-            <div><dt className="text-xs text-muted">Email (cannot be changed)</dt><dd className="break-all font-bold">{user.email}</dd></div>
-          </dl>
-        </div>
-      )}
-    </Panel>
+    <>
+      <Panel title="Personal information" description="Your name and avatar appear on your reviews."
+        action={!editing && <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil size={15} aria-hidden="true" /> Edit</Button>}>
+        {editing ? <Editor onDone={() => setEditing(false)} /> : (
+          <div className="flex items-center gap-4">
+            <Avatar user={user} size="xl" />
+            <dl className="min-w-0 space-y-3">
+              <div><dt className="text-xs text-muted">Full name</dt><dd className="break-words font-bold">{user.name}</dd></div>
+              <div><dt className="text-xs text-muted">Email (cannot be changed)</dt><dd className="break-all font-bold">{user.email}</dd></div>
+            </dl>
+          </div>
+        )}
+      </Panel>
+      <FavouriteGenres />
+    </>
   )
 }

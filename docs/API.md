@@ -160,21 +160,28 @@ Entries carry the same movie snapshot as My List plus `positionSeconds`, `durati
 | `DELETE /:id` | author or admin | Admins may delete for moderation. |
 
 ## Recommendations - `GET /api/recommendations` (user)
-Personalised sections built from the caller's own activity. Never cached.
+The "Made For You" feed, built from the signed-in caller's own activity and favourite genres. Never cached by browsers or proxies.
+The user is taken from the session only. `?includeSaved=true` also allows titles that are already in My List.
 
     { personalized: true,
+      basis: "activity" | "preferences" | "trending",
       genres: [{ id, name }],                       // the caller's top genres (at most 3)
+      favouriteGenres: [{ id, name }],
       sections: [
-        { id: "genres", title: "Because you like Comedy & Drama", genres: [...], results: [movie] },
+        { id: "made-for-you", title: "Made For You", results: [movie + { reason }] },
         { id: "because-1002", title: "Because you watched ...", seed: { id, title }, results: [movie] } ] }
 
-`{ personalized: false, genres: [], sections: [] }` when there is nothing positive to go on yet (clients should simply show generic rows).
+**Favourite genres** are saved with `PATCH /api/users/me` `{ favouriteGenres: [tmdbGenreId] }` (up to 8, all different; `[]` clears). Admin user views omit them.
 
-How it works: every saved movie, watch-history entry and review is a signal with a weight - saved +2, watched +1 / +2 (at least 10%) / +3 (finished),
-rated 5 / 4 / 3 stars +4 / +3 / +1, rated 2 / 1 stars **-2 / -3**. A genre's score is the sum of the weights of the movies that have it; genres at or
-below zero are dropped. The top genres drive a TMDB discover query (popular movies having *both* of the top two genres); the two strongest movies
-each seed a TMDB "recommendations" section. Anything the person already saved, watched or rated is never recommended back, and a title appears in one
-section only. Rules live in `server/src/services/taste.js` (pure, unit tested).
+**Signals.** Saved +2; watched +1 / +2 (at least 10%) / +3 (finished); rated 5 / 4 / 3 stars +4 / +3 / +1; rated 2 / 1 stars **-2 / -3**, which replaces
+the other weights for that film. Each favourite genre adds +4 to that genre. The newest 15 of each kind are used.
+
+**Candidates** come from TMDB: discover by top genres, recommendations for the two strongest titles, and discover by those titles' keywords.
+This week's trending films fill any gap, and are the whole feed for a brand-new account (`basis: "trending"`, `personalized: false`).
+
+**Ranking** (`server/src/services/taste.js`): genre match 40%, recommended-from-your-titles 25%, shared keywords 15%, vote quality 15%, popularity 5%.
+Films averaging below 5 with 100+ votes, or in genres you dislike on balance, are dropped. No single title may supply more than 8 of the 20
+where it is the only reason. Watched, rated and saved films are excluded, and a title appears once on the page.
 
 ## Search, filters and sorting - `GET /api/movies/discover` (public, TMDB-backed)
 | Query | |
