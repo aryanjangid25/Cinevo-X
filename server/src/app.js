@@ -22,6 +22,7 @@ import { createHistoryRouter } from './routes/history.js'
 import { createRecommendationsRouter } from './routes/recommendations.js'
 import { createReviewsRouter } from './routes/reviews.js'
 import { createUsersRouter } from './routes/users.js'
+import { createWatchPartyRouter } from './routes/watchParty.js'
 import { createAuthRouter } from './routes/auth.js'
 import { createMailer } from './services/mailer.js'
 import { limiter } from './middleware/rateLimit.js'
@@ -85,7 +86,7 @@ export function createApp(config = loadConfig(), { mailer = createMailer(config)
   app.use('/api/movies', createMoviesRouter({ tmdb, config }))
 
   // Everything below needs MongoDB.
-  app.use(['/api/auth', '/api/catalog', '/api/categories', '/api/video-assets', '/api/upload-logs', '/api/uploads', '/api/storage', '/api/available', '/api/playback', '/api/watchlist', '/api/history', '/api/reviews', '/api/recommendations', '/api/users', '/api/admin'], requireDb, rejectRepeatedParams, authenticate(config))
+  app.use(['/api/auth', '/api/catalog', '/api/categories', '/api/video-assets', '/api/upload-logs', '/api/uploads', '/api/storage', '/api/available', '/api/playback', '/api/watchlist', '/api/history', '/api/reviews', '/api/recommendations', '/api/users', '/api/admin', '/api/watch-party'], requireDb, rejectRepeatedParams, authenticate(config))
   app.use('/api/auth', createAuthRouter({ config, mailer }))
   app.use('/api/catalog/movies', createCatalogRouter({ tmdb }))
   app.use('/api/categories', createCategoriesRouter())
@@ -100,6 +101,7 @@ export function createApp(config = loadConfig(), { mailer = createMailer(config)
   app.use('/api/reviews', createReviewsRouter({ tmdb }))
   app.use('/api/recommendations', createRecommendationsRouter({ tmdb, config }))
   app.use('/api/users', createUsersRouter({ config }))
+  app.use('/api/watch-party', createWatchPartyRouter({ config }))
   app.use('/api/admin', createAdminRouter({ storage, tmdb }))
 
   app.use(notFound)

@@ -7,6 +7,7 @@ const ALGORITHM = 'HS256'
 
 // ---- passwords ----
 export const hashPassword = (plain, config) => bcrypt.hash(plain, config.auth.bcryptRounds)
+export const comparePassword = (plain, hash) => bcrypt.compare(plain, hash)
 
 // Unknown e-mail addresses are compared against a throw-away hash so that "no such user" and
 // "wrong password" take the same time and cannot be told apart by timing.
