@@ -22,3 +22,5 @@ export const historyToMovie = (entry) => ({
   progress: entry.completed ? 1 : progressFraction(entry),
   caption: `${entry.completed ? 'Finished' : 'Watched'} ${timeAgo(entry.lastWatchedAt)}`,
 })
+
+export const GRID_CLASS = 'grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'

@@ -153,7 +153,7 @@ with sync_playwright() as p:
         anon.goto(f'{BASE}/movie/{LIVE}')
         expect(anon.get_by_role('link', name='Watch now')).to_be_visible(timeout=10000)
         anon.goto(f'{BASE}/movie/1001')
-        expect(anon.get_by_text('cannot be streamed on CineVerse yet')).to_be_visible(timeout=10000)
+        expect(anon.get_by_text('cannot be streamed on Cinevo-X yet')).to_be_visible(timeout=10000)
 
     @step('a signed-out visitor is sent to log in before watching')
     def _():

@@ -1,5 +1,5 @@
-import { Link, useParams } from 'react-router-dom'
-import { Captions, History, Play, User } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Captions, History, Play, User } from 'lucide-react'
 import Button from '../components/ui/Button'
 import AvailableBadge from '../components/movie/AvailableBadge'
 import Poster from '../components/movie/Poster'
@@ -29,8 +29,8 @@ function DetailsSkeleton() {
 
 function Cast({ cast }) {
   return (
-    <section aria-label="Cast" className="container-page mt-10">
-      <h2 className="mb-3 text-xl font-extrabold sm:text-2xl">Cast</h2>
+    <section aria-label="Cast" className="container-page mt-10 sm:mt-14">
+      <h2 className="mb-3 text-lg font-bold sm:text-2xl">Cast</h2>
       <ul className="no-scrollbar -mx-1 flex gap-4 overflow-x-auto px-1 py-2">
         {cast.map((p) => (
           <li key={p.id} className="w-28 shrink-0">
@@ -62,20 +62,30 @@ function SavedProgress({ movieId }) {
   )
 }
 
+function BackButton() {
+  const navigate = useNavigate()
+  // history.state.idx is 0 when this page was opened directly, so there is nothing in the app to go back to.
+  return (
+    <Button variant="secondary" size="sm" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/movies'))}>
+      <ArrowLeft size={16} /> Back
+    </Button>
+  )
+}
+
 // "Watch now" for movies that have an approved, verified video; otherwise an honest "not available yet".
 function WatchActions({ movie }) {
   const { data } = useApi(`/available/${movie.id}`)
   const { entry } = useSavedProgress(movie.id)
   if (!data) return null // still checking: show nothing rather than a wrong message
-  if (!data.available) return <p className="mt-3 text-sm text-muted">This movie cannot be streamed on CineVerse yet. You can still add it to My List.</p>
+  if (!data.available) return <p className="order-last w-full text-sm text-muted">This movie cannot be streamed on Cinevo-X yet. You can still add it to My List.</p>
   const resume = entry && !entry.completed ? resumePosition(entry) : 0
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-      <Button to={`/watch/${movie.id}`} size="lg"><Play size={18} fill="currentColor" aria-hidden="true" /> {resume ? `Resume from ${formatClock(resume)}` : 'Watch now'}</Button>
+    <>
+      <Button to={`/watch/${movie.id}`} size="lg" className="order-first"><Play size={18} fill="currentColor" aria-hidden="true" /> {resume ? `Resume from ${formatClock(resume)}` : 'Watch now'}</Button>
       <AvailableBadge />
       <span className="rounded border border-amber/60 px-1.5 py-0.5 text-xs font-bold text-amber" title="Verified video quality">{data.quality}</span>
       {data.hasSubtitles && <span className="inline-flex items-center gap-1 text-sm text-cream/80"><Captions size={16} aria-hidden="true" /> Subtitles</span>}
-    </div>
+    </>
   )
 }
 
@@ -93,21 +103,22 @@ export default function MovieDetails() {
     <>
       <div className="relative overflow-hidden bg-surface">
         <div className="absolute inset-0" aria-hidden="true">
-          <TmdbImage kind="backdrop" path={movie.backdropPath} widths={[780, 1280]} sizes="100vw" alt="" priority className="opacity-40" />
+          <TmdbImage kind="backdrop" path={movie.backdropPath} widths={[780, 1280]} sizes="100vw" alt="" priority className="object-[center_20%] opacity-60" />
         </div>
-        <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/70 to-ink/30" />
-        <div className="container-page relative grid gap-8 pb-10 pt-24 md:grid-cols-[18rem_1fr] md:items-center md:pt-28">
-          <div className="mx-auto aspect-[2/3] w-52 overflow-hidden rounded-2xl shadow-2xl shadow-black/60 ring-1 ring-white/20 md:w-full">
+        <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/75 to-ink/20" />
+        <div className="container-page relative grid gap-8 pb-10 pt-20 md:grid-cols-[14rem_1fr] md:items-end md:pt-32 lg:grid-cols-[18rem_1fr] lg:pt-40">
+          <div className="md:col-span-2"><BackButton /></div>
+          <div className="mx-auto aspect-[2/3] w-40 overflow-hidden rounded-xl sm:w-52 shadow-2xl shadow-black/60 ring-1 ring-white/20 md:w-full">
             <Poster movie={movie} sizes="(min-width: 768px) 288px, 208px" priority />
           </div>
-          <div>
-            <h1 className="text-4xl font-extrabold sm:text-5xl">{movie.title}</h1>
+          <div className="min-w-0">
+            <h1 className="break-words text-3xl font-extrabold sm:text-5xl">{movie.title}</h1>
             {movie.tagline && <p className="mt-2 text-amber">{movie.tagline}</p>}
-            <MovieMeta movie={movie} className="mt-4 text-cream/80!" />
+            <MovieMeta movie={{ ...movie, genres: [] }} className="mt-4 text-cream/80!" />
             {movie.genres.length > 0 && (
               <ul className="mt-4 flex flex-wrap gap-2" aria-label="Genres">
                 {movie.genres.map((g) => (
-                  <li key={g.id}><Link to={`/movies?genre=${g.id}`} className="rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20">{g.name}</Link></li>
+                  <li key={g.id}><Link to={`/movies?genre=${g.id}`} className="rounded-lg bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20">{g.name}</Link></li>
                 ))}
               </ul>
             )}
@@ -116,8 +127,10 @@ export default function MovieDetails() {
             {movie.directors.length > 0 && (
               <p className="mb-6 text-sm text-muted">{movie.directors.length > 1 ? 'Directors' : 'Director'}: <span className="font-bold text-cream">{movie.directors.join(', ')}</span></p>
             )}
-            <ListButton movie={movie} size="lg" />
-            <WatchActions movie={movie} />
+            <div className="flex flex-wrap items-center gap-3">
+              <ListButton movie={movie} size="lg" />
+              <WatchActions movie={movie} />
+            </div>
             <SavedProgress movieId={movie.id} />
           </div>
         </div>
@@ -125,7 +138,7 @@ export default function MovieDetails() {
       {movie.cast.length > 0 && <Cast cast={movie.cast} />}
       <ReviewSection key={`reviews-${movie.id}`} movie={movie} />
       {/* key resets the row (and its scroll position) when moving between movies */}
-      <div className="mt-10"><MovieRow key={movie.id} title="More like this" path={`/movies/${movie.id}/similar`} /></div>
+      <div className="mt-10 sm:mt-14"><MovieRow key={movie.id} title="More like this" path={`/movies/${movie.id}/similar`} /></div>
     </>
   )
 }
