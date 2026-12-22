@@ -39,7 +39,7 @@ export default function Overview() {
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader title="Admin dashboard" subtitle="How CineVerse is doing right now." />
+        <PageHeader title="Admin dashboard" subtitle="How Cinevo-X is doing right now." />
         <Button variant="secondary" size="sm" onClick={retry} disabled={loading}><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Refresh</Button>
       </div>
       {error ? <ErrorState error={error} title="Could not load the overview" onRetry={retry} /> : loading && !data ? <Skeleton /> : (

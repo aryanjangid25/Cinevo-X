@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Eye, EyeOff, Loader2, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, Loader2, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import ErrorState from '../../components/ui/ErrorState'
 import Modal from '../../components/ui/Modal'
 import PageHeader from '../../components/ui/PageHeader'
 import ImportMovie from '../../components/admin/ImportMovie'
 import MovieEditor from '../../components/admin/MovieEditor'
+import SearchInput from '../../components/admin/SearchInput'
 import Pager from '../../components/admin/Pager'
 import { chipOff, chipOn, field } from '../../components/admin/styles'
 import Poster from '../../components/movie/Poster'
@@ -96,10 +97,7 @@ export default function Movies() {
       </div>
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
-        <div className="relative sm:col-span-2 lg:col-span-1">
-          <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <input type="search" aria-label="Search your catalogue" placeholder="Search your catalogue" value={filters.q} onChange={(e) => setFilter('q', e.target.value)} className={`${field} pl-11`} />
-        </div>
+        <SearchInput label="Search your catalogue" value={filters.q} onChange={(v) => setFilter('q', v)} />
         <select aria-label="Filter by availability" value={filters.availability} onChange={(e) => setFilter('availability', e.target.value)} className={field}>
           <option value="">All availability</option><option value="available">Available</option><option value="unavailable">Unavailable</option>
         </select>
@@ -145,7 +143,7 @@ export default function Movies() {
             <p className="text-muted"><strong className="text-cream">{deleting.title}</strong> will be removed from the catalogue. People’s lists and watch history keep their own copy of the title. This cannot be undone.</p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setDeleting(null)} disabled={busy}>Keep it</Button>
-              <Button onClick={remove} disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Delete movie</Button>
+              <Button variant="danger" onClick={remove} disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Delete movie</Button>
             </div>
           </>
         ))}

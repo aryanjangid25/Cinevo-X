@@ -48,6 +48,23 @@ export default function Storage() {
         </section>
       )}
 
+      {storage.data?.totalBytes > 0 && (
+        <section aria-labelledby="share-h" className="rounded-2xl border border-line bg-surface p-5">
+          <h2 id="share-h" className="mb-3 font-extrabold">Usage by account</h2>
+          <ul className="space-y-3">
+            {accounts.map((a) => {
+              const share = Math.round(((a.usedBytes + a.reservedBytes) / storage.data.totalBytes) * 100)
+              return (
+                <li key={a.id} className="text-sm">
+                  <p className="flex justify-between gap-3"><span className="truncate">{a.label}</span><span className="shrink-0 text-muted">{formatBytes(a.usedBytes + a.reservedBytes)} · {share}%</span></p>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/10" aria-hidden="true"><div className="h-full bg-amber" style={{ width: `${share}%` }} /></div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="acc-h">
         <h2 id="acc-h" className="mb-3 text-xl font-extrabold">AWS accounts</h2>
         <StorageOverview storage={storage} />

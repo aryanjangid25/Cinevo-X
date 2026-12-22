@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { ChevronRight, Search } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import Avatar from '../../components/ui/Avatar'
 import ErrorState from '../../components/ui/ErrorState'
 import Modal from '../../components/ui/Modal'
 import PageHeader from '../../components/ui/PageHeader'
+import SearchInput from '../../components/admin/SearchInput'
 import Pager from '../../components/admin/Pager'
 import UserPanel from '../../components/admin/UserPanel'
 import { chipOff, chipOn, chipWarn, field } from '../../components/admin/styles'
@@ -27,10 +28,7 @@ export default function Users() {
     <>
       <PageHeader title="Users" subtitle="See who has an account, suspend access and manage admins." />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <div className="relative sm:col-span-2 lg:col-span-1">
-          <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <input type="search" aria-label="Search by name or email" placeholder="Search by name or email" value={filters.q} onChange={(e) => setFilter('q', e.target.value)} className={`${field} pl-11`} />
-        </div>
+        <SearchInput label="Search by name or email" value={filters.q} onChange={(v) => setFilter('q', v)} />
         <select aria-label="Filter by role" value={filters.role} onChange={(e) => setFilter('role', e.target.value)} className={field}>
           <option value="">All roles</option><option value="admin">Admins</option><option value="user">Users</option>
         </select>

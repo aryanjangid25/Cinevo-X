@@ -33,11 +33,21 @@ export default function Analytics() {
         <div className="space-y-4" aria-busy="true" aria-label="Loading analytics">{Array.from({ length: 3 }, (_, i) => <div key={i} className="h-40 animate-pulse rounded-2xl bg-surface" />)}</div>
       ) : (
         <div className="space-y-10">
-          <section aria-label="Totals" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section aria-label="Totals" className="grid gap-4 lg:grid-cols-3">
             <Stat icon={Play} label="Total plays" value={data.totalPlays.toLocaleString()} note={`Across ${data.titlesWithPlays} title${data.titlesWithPlays === 1 ? '' : 's'}`} />
-            <Stat icon={Users} label="Active in 24 hours" value={data.activeUsers.last24Hours} note="Signed in or watched" />
-            <Stat icon={Users} label="Active in 7 days" value={data.activeUsers.last7Days} />
-            <Stat icon={Users} label="Active in 30 days" value={data.activeUsers.last30Days} />
+            <div className="rounded-2xl border border-line bg-surface p-5 lg:col-span-2">
+              <h2 className="flex items-center gap-2 font-extrabold"><Users size={18} className="text-amber" aria-hidden="true" /> Active users</h2>
+              <p className="text-sm text-muted">Signed in or watched. Longer periods include shorter ones.</p>
+              <dl className="mt-4 space-y-3">
+                {[['24 hours', data.activeUsers.last24Hours], ['7 days', data.activeUsers.last7Days], ['30 days', data.activeUsers.last30Days]].map(([label, n]) => (
+                  <div key={label} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-3 text-sm">
+                    <dt className="text-muted">{label}</dt>
+                    <dd className="h-2 rounded-full bg-white/10" aria-hidden="true"><div className="h-full rounded-full bg-amber" style={{ width: `${(n / Math.max(1, data.activeUsers.last30Days)) * 100}%` }} /></dd>
+                    <dd className="font-bold tabular-nums">{n.toLocaleString()}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           </section>
 
           <section aria-labelledby="top-h">

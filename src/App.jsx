@@ -28,6 +28,19 @@ const adminPage = (path, load) => {
 
 const router = createBrowserRouter([
   {
+    path: '/admin',
+    element: <AdminOnly><AdminLayout /></AdminOnly>,
+    children: [
+      adminPage('', () => import('./pages/admin/Overview')),
+      adminPage('movies', () => import('./pages/admin/Movies')),
+      adminPage('videos', () => import('./pages/admin/Videos')),
+      adminPage('users', () => import('./pages/admin/Users')),
+      adminPage('storage', () => import('./pages/admin/Storage')),
+      adminPage('analytics', () => import('./pages/admin/Analytics')),
+      { path: '*', element: <Navigate to="/admin" replace /> },
+    ],
+  },
+  {
     element: <Layout />,
     children: [
       { path: '/', element: <Home /> },
@@ -43,19 +56,6 @@ const router = createBrowserRouter([
       page('/forgot-password', () => import('./pages/ForgotPassword'), GuestOnly),
       page('/reset-password', () => import('./pages/ResetPassword')),
       page('/profile', () => import('./pages/Profile'), RequireAuth),
-      {
-        path: '/admin',
-        element: <AdminOnly><AdminLayout /></AdminOnly>,
-        children: [
-          adminPage('', () => import('./pages/admin/Overview')),
-          adminPage('movies', () => import('./pages/admin/Movies')),
-          adminPage('videos', () => import('./pages/admin/Videos')),
-          adminPage('users', () => import('./pages/admin/Users')),
-          adminPage('storage', () => import('./pages/admin/Storage')),
-          adminPage('analytics', () => import('./pages/admin/Analytics')),
-          { path: '*', element: <Navigate to="/admin" replace /> },
-        ],
-      },
       { path: '/admin/uploads', element: <Navigate to="/admin/videos" replace /> }, // the Phase 6/7 address
       page('/movie/:id', () => import('./pages/MovieDetails')),
       page('*', () => import('./pages/NotFound')),

@@ -14,6 +14,7 @@ export default function SubtitleManager({ video, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({ language: 'en', label: 'English', file: null })
   const [version, setVersion] = useState(0)
+  const [confirmId, setConfirmId] = useState(null)
 
   useEffect(() => {
     let live = true
@@ -47,7 +48,7 @@ export default function SubtitleManager({ video, onChanged }) {
           {tracks.map((t) => (
             <li key={t.id} className="flex items-center gap-3 p-3 text-sm">
               <span className="flex-1"><strong>{t.label}</strong> <span className="text-muted">({t.language}) · {Math.ceil(t.sizeBytes / 1024)} KB</span></span>
-              <Button size="sm" variant="ghost" onClick={() => remove(t)} aria-label={`Delete ${t.label} subtitles`}><Trash2 size={15} /> Delete</Button>
+              <Button size="sm" variant="ghost" onClick={() => (confirmId === t.id ? remove(t) : setConfirmId(t.id))} aria-label={confirmId === t.id ? `Confirm deleting ${t.label} subtitles` : `Delete ${t.label} subtitles`}><Trash2 size={15} /> {confirmId === t.id ? 'Confirm delete' : 'Delete'}</Button>
             </li>
           ))}
         </ul>

@@ -38,7 +38,7 @@ export function ToastProvider({ children }) {
           const Icon = t.type === 'error' ? CircleAlert : CircleCheck
           return (
             <div key={t.id} role={t.type === 'error' ? 'alert' : 'status'}
-              className="pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-2xl border border-line bg-raised px-4 py-3 text-sm shadow-2xl shadow-black/50">
+              className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-2xl border border-line border-l-4 ${t.type === 'error' ? 'border-l-ember' : 'border-l-amber'} bg-raised px-4 py-3 text-sm shadow-2xl shadow-black/50`}>
               <Icon size={20} className={`mt-0.5 shrink-0 ${t.type === 'error' ? 'text-ember' : 'text-amber'}`} />
               <p className="min-w-0 flex-1 break-words">{t.message}</p>
               <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="-m-1 rounded-full p-1 text-muted hover:text-cream"><X size={16} /></button>

@@ -95,7 +95,7 @@ export function StoredVideos({ videos, onChanged }) {
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setTarget(null)} disabled={deleting}>Keep it</Button>
-          <Button onClick={remove} disabled={deleting}>{deleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Delete permanently</Button>
+          <Button variant="danger" onClick={remove} disabled={deleting}>{deleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Delete permanently</Button>
         </div>
       </Modal>
     </Section>
