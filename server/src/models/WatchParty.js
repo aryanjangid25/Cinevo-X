@@ -14,6 +14,7 @@ const schema = new mongoose.Schema(
     isLocked: { type: Boolean, default: false },
     status: { type: String, enum: ['waiting', 'active', 'ended'], default: 'waiting' }, // "ready" and "expired" are derived
     startedAt: Date,
+    playback: { position: Number, playing: Boolean, at: Number, by: ObjectId, version: Number },
     expiresAt: { type: Date, required: true },
     lastActivityAt: { type: Date, default: Date.now },
     purgeAt: { type: Date, required: true }, // MongoDB deletes the room at this time (TTL index, no cron needed)
