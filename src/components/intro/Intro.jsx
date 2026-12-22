@@ -82,7 +82,7 @@ export default function Intro() {
       <div className="intro-pool" />
       <div className="intro-stage">
         <div className="intro-logo">
-          <img ref={logo} className="intro-art" src={LOGO} alt="" width="804" height="755" fetchPriority="high" draggable="false" />
+          <img ref={logo} className="intro-art" src={LOGO} alt="" width="900" height="900" fetchPriority="high" draggable="false" />
           {/* Light effects are separate layers over the same file; the logo itself is never filtered. */}
           {!reduced && <img className="intro-bloom" src={LOGO} alt="" draggable="false" />}
           {!reduced && <img className="intro-sweep" src={LOGO} alt="" draggable="false" />}
