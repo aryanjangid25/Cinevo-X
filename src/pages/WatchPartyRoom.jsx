@@ -6,6 +6,7 @@ import Avatar from '../components/ui/Avatar'
 import ErrorState from '../components/ui/ErrorState'
 import LoadingSkeleton from '../components/ui/LoadingSkeleton'
 import Poster from '../components/movie/Poster'
+import PartyPlayer from '../components/party/PartyPlayer'
 import MoviePicker from '../components/party/MoviePicker'
 import RoomSettings from '../components/party/RoomSettings'
 import { panelClass } from '../components/party/styles'
@@ -78,6 +79,9 @@ function Room({ id }) {
 
   return (
     <div className="container-page grid gap-4 pb-16 pt-24 lg:grid-cols-3">
+      {room.status === 'active' && movie && room.movieAvailable && (
+        <section className="lg:col-span-3"><PartyPlayer key={`${room.id}-${isHost}`} roomId={room.id} movieId={movie.id} isHost={isHost} /></section>
+      )}
       <section className={`${panelClass} flex flex-col gap-4 sm:flex-row lg:col-span-2`}>
         {movie && <div className="aspect-[2/3] w-32 shrink-0 self-start overflow-hidden rounded-xl sm:w-40"><Poster movie={movie} sizes="160px" priority /></div>}
         <div>
@@ -115,7 +119,7 @@ function Room({ id }) {
       <section className={`${panelClass} lg:col-span-3`} aria-live="polite">
         <h2 className="text-xl font-bold">{closed ? `This room has ${room.status}` : room.status === 'active' ? 'The party has started' : 'Waiting for friends...'}</h2>
         <p className="mt-1 text-sm text-muted">
-          {room.status === 'active' ? 'Synchronized playback is coming soon.' : `${participants.length} of ${room.participantLimit} joined · ${readyCount} ready`}
+          {room.status === 'active' ? `${participants.length} watching` : `${participants.length} of ${room.participantLimit} joined · ${readyCount} ready`}
         </p>
         {error && <p role="alert" className="mt-2 text-sm text-ember">{error.message}</p>}
         <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

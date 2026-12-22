@@ -1,6 +1,7 @@
 import { isDbConfigured, isTmdbConfigured, loadConfig } from './config.js'
 import { connectDb, disconnectDb } from './db/connect.js'
 import { createApp } from './app.js'
+import { attachPartySocket } from './realtime/party.js'
 
 let config
 try {
@@ -43,8 +44,11 @@ const server = createApp(config).listen(config.port, () => {
   console.log(`CineVerse API listening on http://localhost:${config.port}`)
 })
 
+attachPartySocket(server, config)
+
 const shutdown = (signal) => {
   console.log(`${signal} received, shutting down`)
+  server.closeAllConnections()
   server.close(async () => {
     await disconnectDb()
     process.exit(0)
