@@ -1,11 +1,13 @@
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Captions, History, Play, User } from 'lucide-react'
+import { ArrowLeft, Captions, History, Play, Sparkles, User } from 'lucide-react'
 import Button from '../components/ui/Button'
 import AvailableBadge from '../components/movie/AvailableBadge'
 import Poster from '../components/movie/Poster'
 import ListButton from '../components/movie/ListButton'
 import MovieMeta from '../components/movie/MovieMeta'
 import MovieRow from '../components/movie/MovieRow'
+import SimilarMovies from '../components/movie/SimilarMovies'
 import ReviewSection from '../components/review/ReviewSection'
 import ErrorState from '../components/ui/ErrorState'
 import TmdbImage from '../components/ui/TmdbImage'
@@ -94,6 +96,13 @@ export default function MovieDetails() {
   const valid = /^\d+$/.test(id)
   const { data: movie, error, loading, retry } = useApi(`/movies/${id}`, undefined, { enabled: valid })
   useDocumentTitle(movie?.title ?? 'Movie')
+  // Remembering *which* movie was opened closes the panel automatically when moving to another one.
+  const [similarFor, setSimilarFor] = useState(null)
+  const showSimilar = () => {
+    setSimilarFor(id)
+    // Wait a frame so the section exists, then bring it into view and move keyboard focus there.
+    requestAnimationFrame(() => document.getElementById('similar-heading')?.focus())
+  }
 
   if (!valid || error?.status === 404 || error?.status === 400) return <NotFound />
   if (error) return <div className="container-page pt-28"><ErrorState error={error} title="Could not load this movie" onRetry={retry} /></div>
@@ -129,6 +138,9 @@ export default function MovieDetails() {
             )}
             <div className="flex flex-wrap items-center gap-3">
               <ListButton movie={movie} size="lg" />
+              <Button variant="secondary" size="lg" onClick={showSimilar} aria-expanded={similarFor === id}>
+                <Sparkles size={18} aria-hidden="true" /> Find Similar Movies
+              </Button>
               <WatchActions movie={movie} />
             </div>
             <SavedProgress movieId={movie.id} />
@@ -138,7 +150,12 @@ export default function MovieDetails() {
       {movie.cast.length > 0 && <Cast cast={movie.cast} />}
       <ReviewSection key={`reviews-${movie.id}`} movie={movie} />
       {/* key resets the row (and its scroll position) when moving between movies */}
-      <div className="mt-10 sm:mt-14"><MovieRow key={movie.id} title="More like this" path={`/movies/${movie.id}/similar`} /></div>
+      {/* The detailed list replaces the simple row, so the page never shows two "similar" sections. */}
+      <div className="mt-10 sm:mt-14">
+        {similarFor === id
+          ? <SimilarMovies key={movie.id} movie={movie} />
+          : <MovieRow key={movie.id} title="More like this" path={`/movies/${movie.id}/similar`} />}
+      </div>
     </>
   )
 }

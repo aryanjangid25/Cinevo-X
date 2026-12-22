@@ -1,5 +1,7 @@
 import { Router } from 'express'
 import { HttpError } from '../utils/httpError.js'
+import { findSimilar } from '../services/similar.js'
+import { moodMovies } from '../tmdb/moods.js'
 import { discoverMovies } from '../tmdb/discover.js'
 import { MAX_PAGE, normalizeDetails, normalizeImageConfig, normalizePage } from '../tmdb/normalize.js'
 
@@ -74,9 +76,18 @@ export function createMoviesRouter({ tmdb, config }) {
     send(res, await discoverMovies(tmdb, genreMap, req.query, region))
   })
 
+  router.get('/mood/:mood', async (req, res) => {
+    send(res, await moodMovies({ tmdb, mood: req.params.mood, page: req.query.page, loadGenres: genreMap, region }), 300)
+  })
+
   router.get('/:id/similar', async (req, res) => {
     const id = parseId(req.params.id)
     const page = parsePage(req.query.page)
+    // ?explain=true: the ranked, explained list behind "Find Similar Movies". Without it: TMDB's plain list.
+    if (req.query.explain === 'true') {
+      const body = await findSimilar({ tmdb, id, page, genreNames: await genreMap(), region })
+      return send(res, body, body.partial ? 0 : 300)
+    }
     const [raw, genres] = await Promise.all([tmdb.get(`/movie/${id}/similar`, { page }), genreMap()])
     send(res, normalizePage(raw, genres))
   })

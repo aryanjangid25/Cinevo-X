@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
 import MadeForYou from './MadeForYou'
+import TrendingInGenres from './TrendingInGenres'
 import MovieCarousel from './MovieCarousel'
+import { useAuth } from '../../context/AuthContext'
+import { useMyList } from '../../context/MyListContext'
 import { useToast } from '../../context/ToastContext'
 import useApi from '../../hooks/useApi'
 import useInView from '../../hooks/useInView'
@@ -40,11 +43,14 @@ export default function PersonalizedRows() {
   // The lower rows wait until the person scrolls near them.
   const [ref, near] = useInView()
   const [historyRevision, setHistoryRevision] = useState(0)
+  const { user } = useAuth()
+  const { revision } = useMyList()
   return (
     <>
       <ContinueWatching onChange={() => setHistoryRevision((n) => n + 1)} />
       <MadeForYou historyRevision={historyRevision} />
       <div ref={ref} className="space-y-10 empty:hidden sm:space-y-14">
+        <TrendingInGenres enabled={near} version={`${revision}:${historyRevision}:${(user.favouriteGenres ?? []).join('.')}`} />
         <MyListRow enabled={near} />
       </div>
     </>

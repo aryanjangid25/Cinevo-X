@@ -4,5 +4,6 @@ import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/manrope'
 import './index.css'
 import App from './App'
+import Intro from './components/intro/Intro'
 
-createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>)
+createRoot(document.getElementById('root')).render(<StrictMode><App /><Intro /></StrictMode>)

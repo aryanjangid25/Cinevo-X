@@ -15,7 +15,7 @@ const today = () => new Date().toISOString().slice(0, 10)
 
 // Genres for signals that did not store them (older entries, reviews): local catalogue first, then TMDB (cached).
 // Best effort: a title whose genres cannot be found simply doesn't influence the profile.
-async function fillGenres(tmdb, signals) {
+export async function fillGenres(tmdb, signals) {
   const missing = signals.filter((s) => !s.genres.length)
   if (!missing.length) return
   const local = await Movie.find({ tmdbId: { $in: missing.map((s) => s.tmdbId) } }).select('tmdbId genres').lean()
@@ -29,7 +29,7 @@ async function fillGenres(tmdb, signals) {
   }))
 }
 
-async function collectSignals(userId, { includeSaved }) {
+export async function collectSignals(userId, { includeSaved }) {
   const mine = { user: userId }
   const [saved, watched, rated, ...seenLists] = await Promise.all([
     Watchlist.find(mine).sort({ addedAt: -1 }).limit(RECENT).select('tmdbId title genres').lean(),

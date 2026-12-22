@@ -82,6 +82,7 @@ export function startMockTmdb({ port = 0 } = {}) {
       }[sort] ?? null
       return json(200, page(n, (m) => matchesGenre(m) && matchesKeyword(m) && (!year || m.release_date.startsWith(year)) && m.vote_count >= minVotes && (!latest || m.release_date <= latest), 0, order))
     }
+    if (p === '/search/keyword') return json(200, { results: q.get('query') === 'dream' ? [{ id: 500, name: 'dream' }] : [] })
     if (p === '/search/movie') {
       const term = (q.get('query') || '').toLowerCase()
       const year = q.get('primary_release_year')
@@ -97,6 +98,10 @@ export function startMockTmdb({ port = 0 } = {}) {
         posters: [img('poster', 1), img('poster', 2), { file_path: '/not a valid path.jpg', vote_average: 99 }],
         backdrops: [img('backdrop', 1, { iso_639_1: null })],
       })
+    }
+    if (/^\/person\/\d+\/movie_credits$/.test(p)) {
+      const films = page(1).results.slice(0, 4)
+      return json(200, { cast: films.map((f) => ({ ...f, character: 'Role' })), crew: films.map((f) => ({ ...f, job: 'Director' })) })
     }
     m = p.match(/^\/movie\/(\d+)\/similar$/)
     if (m) return json(200, page(n, (x) => x.id !== Number(m[1])))

@@ -1,0 +1,99 @@
+/* Cinematic intro. Everything is scoped to .intro*, so nothing here touches the site. */
+.intro {
+  --logo-w: min(80vw, 440px, 72vh);
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background: #070a12;
+  transition: opacity 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.intro[data-phase='leave'] { opacity: 0; }
+.intro > svg { position: absolute; }
+
+/* A pool of the logo file's own background colour, painted over the lights and under the logo,
+   so the image has no visible box. */
+.intro-pool {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center,
+    #1a2430 0 calc(var(--logo-w) * 0.72),
+    rgb(26 36 48 / 0.6) calc(var(--logo-w) * 0.95),
+    rgb(26 36 48 / 0) calc(var(--logo-w) * 1.4));
+}
+
+.intro-light {
+  position: absolute;
+  width: 90vmax;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: intro-light 2.4s ease-out both;
+}
+.intro-light-cyan { top: -48vmax; left: -36vmax; background: radial-gradient(closest-side, rgb(45 220 240 / 0.22), transparent); }
+.intro-light-purple { bottom: -58vmax; left: 8vw; background: radial-gradient(closest-side, rgb(160 85 245 / 0.24), transparent); }
+.intro-light-pink { bottom: -40vmax; right: -42vmax; background: radial-gradient(closest-side, rgb(250 65 155 / 0.2), transparent); }
+
+/* The stage pushes forward on exit; the logo inside zooms in on entry. */
+.intro-stage { position: relative; transition: transform 0.65s cubic-bezier(0.5, 0, 0.75, 0); }
+.intro[data-phase='leave'] .intro-stage { transform: scale(1.12); }
+
+.intro-logo {
+  position: relative;
+  width: var(--logo-w);
+  aspect-ratio: 804 / 755;
+  opacity: 0;
+}
+/* The artwork sits slightly left of centre inside the file; this centres it optically. */
+.intro-logo > img { position: absolute; inset: 0; width: 100%; height: 100%; translate: 3.4% 0; }
+
+/* Soften only the plain background at the file's edges. The mark and lettering are well inside. */
+.intro-art {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 8%, #000 92%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 8%, #000 92%, transparent);
+  mask-composite: intersect;
+}
+
+/* The filters (in Intro.jsx) make the file's dark background transparent in these two copies,
+   leaving only the neon to add light. */
+.intro-bloom, .intro-sweep { opacity: 0; pointer-events: none; }
+.intro-bloom { filter: url(#intro-glow); }
+.intro-sweep {
+  filter: url(#intro-shine);
+  -webkit-mask-image: linear-gradient(105deg, transparent 40%, #000 50%, transparent 60%);
+  mask-image: linear-gradient(105deg, transparent 40%, #000 50%, transparent 60%);
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* "play" is set once the logo is ready. It stays applied during the exit so nothing snaps back. */
+.intro:is([data-phase='play'], [data-phase='leave']) .intro-logo { animation: intro-logo 2.3s 0.2s cubic-bezier(0.16, 0.8, 0.3, 1) both; }
+.intro:is([data-phase='play'], [data-phase='leave']) .intro-bloom { animation: intro-bloom 1.8s 0.55s ease-in-out both; }
+.intro:is([data-phase='play'], [data-phase='leave']) .intro-sweep { animation: intro-sweep 1.1s 1.15s cubic-bezier(0.45, 0, 0.35, 1) both; }
+
+@keyframes intro-logo {
+  0% { opacity: 0; transform: scale(0.9); }
+  40% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes intro-bloom { 0% { opacity: 0; } 50% { opacity: 0.8; } 100% { opacity: 0.45; } }
+@keyframes intro-sweep {
+  0% { opacity: 1; -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  100% { opacity: 1; -webkit-mask-position: 0% 0; mask-position: 0% 0; }
+}
+@keyframes intro-light { from { opacity: 0; } }
+
+/* index.css already switches animations off here; show a still logo and a short, plain fade. */
+@media (prefers-reduced-motion: reduce) {
+  .intro { transition: opacity 0.25s linear !important; }
+  .intro[data-phase='leave'] .intro-stage { transform: none; }
+  .intro:is([data-phase='play'], [data-phase='leave']) .intro-logo { opacity: 1; }
+}
