@@ -23,7 +23,7 @@ export default function PlayerMenu({ id, label, icon: Icon, buttonText, items, s
         {buttonText && <span className="tabular-nums">{buttonText}</span>}
       </button>
       {open && (
-        <div id={id} role="menu" aria-label={label} className="absolute bottom-full right-0 z-20 mb-2 max-h-60 min-w-40 overflow-y-auto rounded-xl border border-line bg-surface/95 p-1 shadow-2xl backdrop-blur">
+        <div id={id} role="menu" aria-label={label} className="absolute bottom-full right-0 z-20 mb-2 max-h-[min(15rem,calc(56.25cqw-4.5rem))] min-w-40 overflow-y-auto rounded-xl border border-line bg-surface/95 p-1 shadow-2xl backdrop-blur">
           {items.map((item) => (
             <button key={item.value} type="button" role="menuitemradio" aria-checked={item.value === selected}
               onClick={() => { onSelect(item.value); onClose() }}

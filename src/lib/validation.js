@@ -18,4 +18,9 @@ export const rules = {
   confirm: (field) => (v, all) => (v && v === all[field] ? '' : 'Passwords do not match.'),
 }
 
-export const PASSWORD_HINT = 'At least 8 characters, with a letter and a number.'
+// The same password rules as a live checklist. `newPassword` above stays the check that blocks submission.
+export const PASSWORD_REQUIREMENTS = [
+  { label: 'At least 8 characters', test: (v) => v.length >= 8 },
+  { label: 'At least one letter', test: (v) => /[A-Za-z]/.test(v) },
+  { label: 'At least one number', test: (v) => /\d/.test(v) },
+]

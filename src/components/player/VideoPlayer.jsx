@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Captions, Gauge, Loader2, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, TriangleAlert, Volume1, Volume2, VolumeX } from 'lucide-react'
+import { Captions, ChevronLeft, Gauge, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Volume1, Volume2, VolumeX } from 'lucide-react'
 import usePlaybackProgress from '../../hooks/usePlaybackProgress'
 import { api, apiText, resolveMediaUrl } from '../../lib/api'
 import { formatClock } from '../../lib/format'
@@ -7,11 +7,23 @@ import {
   SEEK_BIG, SPEEDS, STALL_MS, bufferedEnd, chooseSubtitle, clamp, decideOnError, keyboardCommand, linkLifetimeMs, loadPrefs, nextSpeed, savePrefs, seekTarget, shouldRenewLink,
 } from '../../lib/playback'
 import PlayerMenu from './PlayerMenu'
+import { PlayerBusy, PlayerError, OfflineNotice } from './PlayerStates'
+import useOnline from '../../hooks/useOnline'
 import SeekBar from './SeekBar'
 
 const IDLE_HIDE_MS = 3000
 
-const iconButton = 'inline-flex h-11 w-10 shrink-0 items-center sm:w-11 justify-center rounded-full text-cream transition hover:bg-white/15 focus-visible:bg-white/15 active:scale-95'
+const iconButton = 'inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-cream transition hover:bg-white/15 focus-visible:bg-white/15 active:scale-95 sm:w-11'
+// The large touch controls in the middle of the picture on phones.
+const touchButton = 'grid shrink-0 place-items-center rounded-full bg-black/60 text-cream backdrop-blur transition active:scale-95'
+
+// What to say when a fresh link could not be fetched. Server details are never shown.
+function renewalError(err) {
+  if (err?.status === 404) return { kind: 'unavailable', message: 'This movie is no longer available to watch.' }
+  if (err?.status === 401) return { kind: 'expired', message: 'Your sign-in has ended. Log in again to keep watching.' }
+  if (!err?.status) return { kind: 'network', message: 'We could not get a new playback link. Check your connection and try again.' }
+  return { kind: 'expired', message: 'We could not get a new playback link. Please try again in a moment.' }
+}
 
 // A full custom player around a native <video>: play/pause, seek (bar, buttons, keys), volume, speed, subtitles,
 // fullscreen, resume, buffering indicator and error recovery (including quietly renewing an expired link).
@@ -42,7 +54,7 @@ export default function VideoPlayer({ movieId, title, source, onRenew, startAt =
     renewing.current = false
   }, [source])
 
-  const [state, setState] = useState({ playing: false, current: 0, duration: source.durationSeconds ?? 0, buffered: 0, waiting: true, ended: false })
+  const [state, setState] = useState({ playing: false, current: 0, duration: source.durationSeconds ?? 0, buffered: 0, waiting: true, ended: false, ready: false, reconnecting: false })
   const [volume, setVolume] = useState(prefs.current.volume)
   const [muted, setMuted] = useState(prefs.current.muted)
   const [rate, setRate] = useState(1)
@@ -53,6 +65,7 @@ export default function VideoPlayer({ movieId, title, source, onRenew, startAt =
   const [tracks, setTracks] = useState([])
   const [subtitleId, setSubtitleId] = useState(null)
   const [resumed, setResumed] = useState(startAt > 0)
+  const online = useOnline()
 
   const patch = (changes) => setState((s) => ({ ...s, ...changes }))
 
@@ -78,12 +91,12 @@ export default function VideoPlayer({ movieId, title, source, onRenew, startAt =
     if (counted) renewals.current += 1
     renewedAt.current = time
     restore.current = { time, play: play ?? wantPlay.current }
-    patch({ waiting: true })
+    patch({ waiting: true, reconnecting: true })
     onRenewRef.current().catch((err) => {
       renewing.current = false
       restore.current = null
-      patch({ waiting: false, playing: false })
-      setError({ kind: 'network', message: err?.status === 404 ? 'This movie is no longer available to watch.' : 'We could not get a new playback link. Check your connection and try again.' })
+      patch({ waiting: false, playing: false, reconnecting: false })
+      setError(renewalError(err))
     })
   }, [])
 
@@ -104,7 +117,7 @@ export default function VideoPlayer({ movieId, title, source, onRenew, startAt =
     v.muted = prefs.current.muted
 
     const onMeta = () => {
-      patch({ duration: v.duration, waiting: false })
+      patch({ duration: v.duration, waiting: false, ready: true, reconnecting: false })
       const pending = restore.current
       if (pending) {
         started.current = true
@@ -125,8 +138,9 @@ export default function VideoPlayer({ movieId, title, source, onRenew, startAt =
     }
     const onPlaying = () => {
       wantPlay.current = true
-      patch({ playing: true, waiting: false, ended: false })
+      patch({ playing: true, waiting: false, ended: false, reconnecting: false })
       setError(null)
+      wake() // start the idle timer, so the controls also hide when the viewer never touches anything
       if (!countedPlay.current) { countedPlay.current = true; api(`/playback/${movieId}/play`, { method: 'POST' }).catch(() => {}) }
     }
     const onError = () => {
@@ -152,7 +166,7 @@ export default function VideoPlayer({ movieId, title, source, onRenew, startAt =
     return () => { for (const [name, fn] of Object.entries(events)) v.removeEventListener(name, fn) }
     // The listeners read mutable refs; they only need re-creating when the movie changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [movieId, renewNow, renewIfDue])
+  }, [movieId, renewNow, renewIfDue, wake])
 
   // ---- subtitles: fetched with the viewer's session, then handed to <track> as local blobs ----------------------------------
   const subtitleKey = source.subtitles.map((s) => s.id).join(',')
@@ -281,77 +295,89 @@ export default function VideoPlayer({ movieId, title, source, onRenew, startAt =
   const speedItems = SPEEDS.map((s) => ({ value: s, label: s === 1 ? 'Normal' : `${s}×` }))
   const subtitleItems = [{ value: 'off', label: 'Off' }, ...tracks.map((t) => ({ value: t.id, label: t.label }))]
   const showBigPlay = !state.playing && !state.waiting && !error
+  const showResume = resumed && state.current > 0 && startAt > 0 && state.current < startAt + 8 && !error
+  const chrome = showControls && !error
+  // Hidden controls stay reachable by keyboard: focusing one brings its group back.
+  const fade = `transition-opacity duration-300 has-[:focus-visible]:opacity-100 ${chrome ? 'opacity-100' : 'opacity-0'}`
+  const hit = chrome ? 'pointer-events-auto' : 'pointer-events-none has-[:focus-visible]:pointer-events-auto'
+  const PlayIcon = state.ended ? RotateCcw : Play
 
   return (
     <div ref={containerRef} role="region" aria-label={`Video player: ${title}`}
       onPointerMove={wake} onPointerDown={(e) => { lastTouch.current = e.pointerType === 'touch' }}
-      className={`group relative isolate overflow-hidden bg-black text-cream select-none ${fullscreen ? 'h-screen w-screen' : 'aspect-video w-full rounded-2xl shadow-2xl shadow-black/60'} ${showControls ? '' : 'cursor-none'}`}>
+      className={`@container group relative isolate overflow-hidden bg-black text-cream select-none ${fullscreen ? 'h-dvh w-screen' : 'aspect-video w-full rounded-2xl shadow-2xl shadow-black/60 ring-1 ring-white/10'} ${showControls ? '' : 'cursor-none'}`}>
       <video ref={videoRef} src={resolveMediaUrl(source.url)} preload="metadata" playsInline
         onClick={onSurfaceClick} onDoubleClick={toggleFullscreen}
         className="player-video h-full w-full bg-black object-contain">
         {tracks.map((t) => <track key={t.id} kind="subtitles" srcLang={t.language} label={t.label} src={t.url} />)}
       </video>
 
-      {/* Buffering / loading */}
-      {state.waiting && !error && (
-        <div role="status" aria-live="polite" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <Loader2 size={52} className="animate-spin text-amber drop-shadow-lg" aria-hidden="true" />
-          <span className="sr-only">Loading video</span>
+      {/* Title and context */}
+      <div className={`pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 bg-gradient-to-b from-black/80 to-transparent px-3 pb-6 pt-2 sm:px-5 sm:pb-10 sm:pt-4 ${fade} ${showResume ? 'max-sm:hidden' : ''} ${fullscreen ? '' : '@max-[22rem]:hidden'}`}>
+        {fullscreen && onBack && (
+          <span className={hit}>
+            <button type="button" onClick={onBack} aria-label="Back to details" className={iconButton}><ChevronLeft size={24} aria-hidden="true" /></button>
+          </span>
+        )}
+        <div className="min-w-0">
+          <p className="truncate font-display text-sm font-extrabold sm:text-lg">{title}</p>
+          <p className="truncate text-[11px] text-cream/70 sm:text-xs">{state.ended ? 'Finished' : state.playing ? 'Now playing' : 'Paused'}{source.quality ? ` · ${source.quality}` : ''}</p>
         </div>
-      )}
+      </div>
 
-      {/* Big play / replay button */}
+      {state.waiting && !error && <PlayerBusy ready={state.ready} reconnecting={state.reconnecting} />}
+      {!online && !error && <OfflineNotice />}
+
+      {/* Big play / replay button (desktop and tablet) */}
       {showBigPlay && (
         <button type="button" onClick={togglePlay} aria-label={state.ended ? 'Watch again' : 'Play'}
-          className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-amber ring-2 ring-amber/70 backdrop-blur transition hover:scale-105 hover:bg-black/75">
-          {state.ended ? <RotateCcw size={34} aria-hidden="true" /> : <Play size={38} className="translate-x-0.5" fill="currentColor" aria-hidden="true" />}
+          className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-amber ring-2 ring-amber/70 backdrop-blur transition hover:scale-105 hover:bg-black/75 max-sm:hidden">
+          <PlayIcon size={36} className={state.ended ? '' : 'translate-x-0.5'} fill={state.ended ? 'none' : 'currentColor'} aria-hidden="true" />
         </button>
       )}
 
+      {/* Touch controls in the middle of the picture (phones) */}
+      <div onPointerUp={wake} className={`pointer-events-none absolute inset-x-0 top-[44%] @max-[22rem]:top-[34%] z-10 flex -translate-y-1/2 items-center justify-center gap-8 sm:hidden ${fade} ${state.waiting ? 'invisible' : ''}`}>
+          <button type="button" className={`${touchButton} size-11 ${hit}`} onClick={() => seekBy(-SEEK_BIG)} aria-label={`Back ${SEEK_BIG} seconds`}><RotateCcw size={22} aria-hidden="true" /></button>
+          <button type="button" className={`${touchButton} size-14 text-amber ring-2 ring-amber/70 ${hit}`} onClick={togglePlay} aria-label={state.playing ? 'Pause' : state.ended ? 'Watch again' : 'Play'}>
+            {state.playing ? <Pause size={26} fill="currentColor" aria-hidden="true" /> : <PlayIcon size={26} fill={state.ended ? 'none' : 'currentColor'} aria-hidden="true" />}
+          </button>
+          <button type="button" className={`${touchButton} size-11 ${hit}`} onClick={() => seekBy(SEEK_BIG)} aria-label={`Forward ${SEEK_BIG} seconds`}><RotateCw size={22} aria-hidden="true" /></button>
+      </div>
+
       {/* Resume notice */}
-      {resumed && state.current > 0 && startAt > 0 && state.current < startAt + 8 && (
-        <div className="absolute left-3 top-3 flex items-center gap-3 rounded-full bg-black/70 py-1.5 pl-4 pr-2 text-sm backdrop-blur" role="status">
+      {showResume && (
+        <div className="absolute left-2 top-2 z-10 flex items-center gap-3 rounded-full border border-white/10 bg-black/75 py-1.5 pl-4 pr-1.5 text-xs backdrop-blur sm:left-5 sm:top-20 sm:text-sm" role="status">
           <span>Resumed from {formatClock(startAt)}</span>
-          <button type="button" onClick={() => { seekTo(0); setResumed(false) }} className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold hover:bg-white/25">Start over</button>
+          <button type="button" onClick={() => { seekTo(0); setResumed(false) }} className="min-h-8 rounded-full bg-white/15 px-3 text-xs font-bold hover:bg-white/25">Start over</button>
         </div>
       )}
 
-      {/* Error */}
-      {error && (
-        <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/85 px-6 text-center">
-          <TriangleAlert size={40} className="text-ember" aria-hidden="true" />
-          <p className="max-w-md text-base font-semibold">{error.message}</p>
-          <div className="flex gap-3">
-            <button type="button" onClick={retry} className="inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-amber to-ember px-5 text-sm font-bold text-ink hover:brightness-110"><RotateCw size={16} aria-hidden="true" /> Try again</button>
-            {onBack && <button type="button" onClick={onBack} className="inline-flex h-11 items-center rounded-full bg-white/10 px-5 text-sm font-bold hover:bg-white/20">Back</button>}
-          </div>
-        </div>
-      )}
+      {error && <PlayerError error={error} online={online} onRetry={retry} onBack={onBack} />}
 
-      {/* Controls */}
-      <div className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-3 pb-2 pt-12 transition-opacity duration-300 sm:px-4 ${showControls && !error ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+      {/* Control bar */}
+      <div onPointerUp={wake} className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-2 pb-1 pt-4 sm:px-4 sm:pb-2 sm:pt-12 ${fullscreen ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]!' : ''} ${error ? 'pointer-events-none invisible' : `${fade} ${hit}`}`}>
         <SeekBar current={state.current} duration={state.duration} buffered={state.buffered} onSeek={seekTo} />
-        <div className="mt-1 flex items-center gap-0.5 sm:gap-1">
-          <button type="button" className={iconButton} onClick={togglePlay} aria-label={state.playing ? 'Pause' : 'Play'}>
+        <div className="flex items-center gap-0.5 sm:mt-1 sm:gap-1">
+          <button type="button" className={`${iconButton} max-sm:hidden`} onClick={togglePlay} aria-label={state.playing ? 'Pause' : 'Play'} title={state.playing ? 'Pause (K)' : 'Play (K)'}>
             {state.playing ? <Pause size={24} fill="currentColor" aria-hidden="true" /> : <Play size={24} fill="currentColor" aria-hidden="true" />}
           </button>
-          <button type="button" className={iconButton} onClick={() => seekBy(-SEEK_BIG)} aria-label={`Back ${SEEK_BIG} seconds`}><RotateCcw size={21} aria-hidden="true" /></button>
-          <button type="button" className={iconButton} onClick={() => seekBy(SEEK_BIG)} aria-label={`Forward ${SEEK_BIG} seconds`}><RotateCw size={21} aria-hidden="true" /></button>
-          <button type="button" className={`${iconButton} max-sm:hidden`} onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={muted}><VolumeIcon size={22} aria-hidden="true" /></button>
+          <button type="button" className={`${iconButton} max-sm:hidden`} onClick={() => seekBy(-SEEK_BIG)} aria-label={`Back ${SEEK_BIG} seconds`} title="Back 10 seconds (J)"><RotateCcw size={21} aria-hidden="true" /></button>
+          <button type="button" className={`${iconButton} max-sm:hidden`} onClick={() => seekBy(SEEK_BIG)} aria-label={`Forward ${SEEK_BIG} seconds`} title="Forward 10 seconds (L)"><RotateCw size={21} aria-hidden="true" /></button>
+          <button type="button" className={iconButton} onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={muted} title="Mute (M)"><VolumeIcon size={22} aria-hidden="true" /></button>
           <input type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} onChange={(e) => setVolumeTo(Number(e.target.value))} aria-label="Volume"
-            className="hidden h-1 w-20 cursor-pointer accent-amber sm:block" />
+            className="hidden h-1 w-20 cursor-pointer accent-amber md:block" />
           <span className="ml-1 shrink-0 whitespace-nowrap text-xs tabular-nums text-cream/90 sm:ml-2 sm:text-sm" aria-label="Time">
             {formatClock(state.current)} <span className="text-muted">/ {formatClock(state.duration)}</span>
           </span>
           <span className="min-w-0 flex-1" />
-          {source.quality && <span className="mr-1 hidden rounded border border-amber/60 px-1.5 py-0.5 text-[11px] font-bold text-amber sm:inline" title="Verified video quality">{source.quality}</span>}
           {tracks.length > 0 && (
             <PlayerMenu id="menu-subtitles" label="Subtitles" icon={Captions} items={subtitleItems} selected={subtitleId ?? 'off'}
               onSelect={chooseSubtitleTrack} open={menu === 'subtitles'} onToggle={() => setMenu(menu === 'subtitles' ? null : 'subtitles')} onClose={closeMenu} />
           )}
           <PlayerMenu id="menu-speed" label="Playback speed" icon={Gauge} buttonText={rate === 1 ? '' : `${rate}×`} items={speedItems} selected={rate}
             onSelect={chooseSpeed} open={menu === 'speed'} onToggle={() => setMenu(menu === 'speed' ? null : 'speed')} onClose={closeMenu} />
-          <button type="button" className={iconButton} onClick={toggleFullscreen} aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
+          <button type="button" className={iconButton} onClick={toggleFullscreen} aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} title="Fullscreen (F)">
             {fullscreen ? <Minimize size={22} aria-hidden="true" /> : <Maximize size={22} aria-hidden="true" />}
           </button>
         </div>

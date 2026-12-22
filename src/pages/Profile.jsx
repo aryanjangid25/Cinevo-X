@@ -1,81 +1,79 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { LogOut, ShieldCheck } from 'lucide-react'
-import Avatar, { AVATARS } from '../components/ui/Avatar'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { LayoutGrid, LogOut, ShieldCheck, ShieldHalf, UserRound } from 'lucide-react'
+import EditProfile from '../components/profile/EditProfile'
+import Overview from '../components/profile/Overview'
+import Security from '../components/profile/Security'
+import Avatar from '../components/ui/Avatar'
 import Button from '../components/ui/Button'
-import FieldsForm from '../components/ui/FieldsForm'
-import PageHeader from '../components/ui/PageHeader'
+import Modal from '../components/ui/Modal'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
 import useDocumentTitle from '../hooks/useDocumentTitle'
-import { PASSWORD_HINT, rules } from '../lib/validation'
 
-const Section = ({ title, children }) => (
-  <section className="rounded-3xl border border-line bg-surface p-6 sm:p-8">
-    <h2 className="mb-5 text-xl font-extrabold">{title}</h2>
-    {children}
-  </section>
-)
-
-function AvatarPicker({ user, value, onChange }) {
-  return (
-    <fieldset>
-      <legend className="mb-2 text-sm font-bold">Avatar</legend>
-      <div className="flex flex-wrap gap-3">
-        {Object.keys(AVATARS).map((preset) => (
-          <label key={preset} className="cursor-pointer">
-            <input type="radio" name="avatar" value={preset} checked={value === preset} onChange={() => onChange(preset)} className="peer sr-only" />
-            <Avatar user={user} preset={preset} size="md" className="ring-offset-2 ring-offset-surface transition peer-checked:ring-2 peer-checked:ring-cream peer-focus-visible:outline-2 peer-focus-visible:outline-amber hover:scale-110" />
-            <span className="sr-only">{preset}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
-
-const profileFields = [{ name: 'name', label: 'Name', autoComplete: 'name', validate: rules.name }]
-const passwordFields = [
-  { name: 'currentPassword', label: 'Current password', type: 'password', autoComplete: 'current-password', validate: rules.required('Current password') },
-  { name: 'newPassword', label: 'New password', type: 'password', autoComplete: 'new-password', hint: PASSWORD_HINT, validate: rules.newPassword },
-  { name: 'confirm', label: 'Confirm new password', type: 'password', autoComplete: 'new-password', validate: rules.confirm('newPassword') },
+const SECTIONS = [
+  { id: 'overview', label: 'Overview', icon: LayoutGrid },
+  { id: 'profile', label: 'Edit profile', icon: UserRound },
+  { id: 'security', label: 'Security', icon: ShieldHalf },
 ]
 
 export default function Profile() {
-  useDocumentTitle('Your profile')
-  const { user, updateProfile, changePassword, logout } = useAuth()
+  useDocumentTitle('Your account')
+  const { user, logout } = useAuth()
+  const { notify } = useToast()
   const navigate = useNavigate()
-  const [avatar, setAvatar] = useState(user.avatar)
-  const joined = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(user.createdAt))
+  const [params] = useSearchParams()
+  const [confirmLogout, setConfirmLogout] = useState(false)
+  const section = SECTIONS.some((s) => s.id === params.get('section')) ? params.get('section') : 'overview'
+
+  const signOut = async () => {
+    setConfirmLogout(false)
+    navigate('/') // leave first: otherwise the sign-in guard on this page redirects to /login
+    try {
+      await logout()
+    } catch (err) {
+      notify(`You are signed out here, but the server could not be told: ${err.message}`, { type: 'error' })
+    }
+  }
 
   return (
-    <div className="container-page max-w-3xl pt-24">
-      <PageHeader title="Your profile" />
-      <div className="space-y-6">
-        <section className="flex flex-col items-center gap-5 rounded-3xl border border-line bg-surface p-6 text-center sm:flex-row sm:p-8 sm:text-left">
+    <div className="container-page max-w-5xl pt-24">
+      <header className="relative mb-6 overflow-hidden rounded-3xl border border-line bg-surface p-5 sm:p-8">
+        <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(60%_120%_at_0%_0%,rgba(242,169,59,0.14),transparent_70%)]" />
+        <div className="relative flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
           <Avatar user={user} size="xl" />
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-2xl font-extrabold">{user.name}</h2>
+          <div className="w-full min-w-0 flex-1">
+            <h1 className="truncate text-3xl font-extrabold">{user.name}</h1>
             <p className="truncate text-muted">{user.email}</p>
-            <p className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-muted sm:justify-start">
-              Member since {joined}
-              {user.role === 'admin' && <span className="inline-flex items-center gap-1 rounded-full bg-amber/15 px-2 py-0.5 text-xs font-bold text-amber"><ShieldCheck size={14} /> Admin</span>}
-            </p>
+            {user.role === 'admin' && <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber/15 px-2 py-0.5 text-xs font-bold text-amber"><ShieldCheck size={14} aria-hidden="true" /> Admin</span>}
           </div>
-          <Button variant="secondary" onClick={async () => { await logout(); navigate('/') }}><LogOut size={18} /> Log out</Button>
-        </section>
+          <Button variant="secondary" onClick={() => setConfirmLogout(true)}><LogOut size={18} aria-hidden="true" /> Log out</Button>
+        </div>
+      </header>
 
-        <Section title="Edit profile">
-          <FieldsForm fields={profileFields} initialValues={{ name: user.name }} submitLabel="Save changes"
-            onSubmit={async ({ name }) => { await updateProfile({ name, avatar }); return 'Profile updated.' }}>
-            <AvatarPicker user={user} value={avatar} onChange={setAvatar} />
-          </FieldsForm>
-        </Section>
-
-        <Section title="Change password">
-          <FieldsForm fields={passwordFields} submitLabel="Change password" resetOnSuccess
-            onSubmit={({ currentPassword, newPassword }) => changePassword({ currentPassword, newPassword })} />
-        </Section>
+      <div className="grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav aria-label="Account sections" className="grid grid-cols-3 gap-1 rounded-2xl border border-line bg-surface p-1.5 lg:sticky lg:top-24 lg:grid-cols-1">
+          {SECTIONS.map(({ id, label, icon: Icon }) => (
+            <Link key={id} to={id === 'overview' ? '/profile' : `/profile?section=${id}`} replace aria-current={section === id ? 'page' : undefined}
+              className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center text-xs font-bold transition sm:flex-row sm:gap-2.5 sm:text-sm lg:justify-start lg:px-3 ${section === id ? 'bg-amber/15 text-amber' : 'text-muted hover:bg-white/5 hover:text-cream'}`}>
+              <Icon size={18} aria-hidden="true" /> {label}
+            </Link>
+          ))}
+        </nav>
+        <div className="min-w-0 space-y-6">
+          {section === 'overview' && <Overview user={user} />}
+          {section === 'profile' && <EditProfile />}
+          {section === 'security' && <Security onLogout={() => setConfirmLogout(true)} />}
+        </div>
       </div>
+
+      <Modal open={confirmLogout} onClose={() => setConfirmLogout(false)} title="Log out of Cinevo-X?">
+        <p className="mb-5 text-muted">You will need your email and password to get back in.</p>
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={signOut}><LogOut size={18} aria-hidden="true" /> Yes, log out</Button>
+          <Button variant="ghost" onClick={() => setConfirmLogout(false)}>Stay logged in</Button>
+        </div>
+      </Modal>
     </div>
   )
 }

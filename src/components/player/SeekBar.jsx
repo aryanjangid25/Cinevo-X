@@ -33,7 +33,7 @@ export default function SeekBar({ current, duration, buffered, onSeek }) {
   }
 
   return (
-    <div className="group/seek relative flex h-6 cursor-pointer touch-none items-center"
+    <div className="group/seek relative flex h-6 cursor-pointer [@media(hover:none)]:h-8 touch-none items-center"
       ref={trackRef}
       role="slider" tabIndex={0} aria-label="Seek"
       aria-valuemin={0} aria-valuemax={Math.round(duration || 0)} aria-valuenow={Math.round(shown || 0)}
