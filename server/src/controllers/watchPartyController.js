@@ -2,6 +2,7 @@ import { Movie, User, WatchParty } from '../models/index.js'
 import { AVAILABLE_MOVIE, findAvailableMovie, pickPlayableAsset } from '../services/playback.js'
 import { comparePassword, hashPassword } from '../services/auth.js'
 import * as rules from '../services/watchPartyRules.js'
+import { keepAlive, successor } from '../services/watchPartyHost.js'
 import * as social from '../realtime/social.js'
 import { HttpError } from '../utils/httpError.js'
 import { bodyOf } from '../validators/common.js'
@@ -90,7 +91,7 @@ export const createRoom = (config) => async (req, res) => {
   const hosting = await WatchParty.countDocuments({ host: req.user._id, status: { $in: OPEN }, expiresAt: { $gt: now }, lastActivityAt: { $gt: now - rules.IDLE_MS } })
   if (hosting >= MAX_HOSTED) throw new HttpError(409, `You already host ${MAX_HOSTED} open rooms. End one first.`)
   const fields = {
-    host: req.user._id, movie: movie._id, participants: [{ user: req.user._id }], participantLimit,
+    host: req.user._id, movie: movie._id, participants: [{ user: req.user._id, seenAt: new Date() }], participantLimit,
     passwordHash: password ? await hashPassword(password, config) : undefined, ...expiry(expiresInHours),
   }
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -142,7 +143,7 @@ export async function joinRoom(req, res) {
       _id: room._id, status: { $in: OPEN }, isLocked: false, removed: { $ne: userId }, 'participants.user': { $ne: userId },
       $expr: { $lt: [{ $size: '$participants' }, '$participantLimit'] },
     },
-    { $push: { participants: { user: userId } }, $set: { lastActivityAt: new Date() }, $inc: { __v: 1 } },
+    { $push: { participants: { user: userId, seenAt: new Date() } }, $set: { lastActivityAt: new Date() }, $inc: { __v: 1 } },
   )
   if (!result.modifiedCount) throw new HttpError(409, 'The room just changed. Please try again.')
   await WatchParty.updateOne({ _id: room._id, status: 'active' }, { $addToSet: { attendees: userId } })
@@ -152,11 +153,13 @@ export async function joinRoom(req, res) {
   res.json(await view(room._id, userId))
 }
 
-export async function getRoom(req, res) {
+export const getRoom = (config) => async (req, res) => {
   const room = await memberRoom(req, { open: false })
-  // The room page polls this, which is what keeps a room in use from expiring as idle (written at most once a minute).
-  if (!['ended', 'expired'].includes(rules.statusOf(room)) && Date.now() - room.lastActivityAt > 60_000) {
-    await WatchParty.updateOne({ _id: room._id }, { $set: { lastActivityAt: new Date() } })
+  // The room page polls this, which keeps a room in use from expiring as idle (written at most once a minute),
+  // shows that this member is still here, and replaces a host who has been gone too long.
+  if (!['ended', 'expired'].includes(rules.statusOf(room))) {
+    if (Date.now() - room.lastActivityAt > 60_000) await WatchParty.updateOne({ _id: room._id }, { $set: { lastActivityAt: new Date() } })
+    await keepAlive(room, req.user._id, config.partyHostGraceMs)
   }
   res.set('Cache-Control', 'no-store')
   res.json(await view(room._id, req.user._id))
@@ -191,15 +194,20 @@ export const updateRoom = (config) => async (req, res) => {
 
 export async function setReady(req, res) {
   const room = await memberRoom(req)
-  const wasReady = rules.statusOf(room) === 'ready'
-  await WatchParty.updateOne(
+  const { ready } = bodyOf(req)
+  // The document as it was just before THIS update, so exactly one request sees the room become ready,
+  // however many people press the button at once.
+  const before = await WatchParty.findOneAndUpdate(
     { _id: room._id, 'participants.user': req.user._id },
-    { $set: { 'participants.$.ready': bodyOf(req).ready, lastActivityAt: new Date() }, $inc: { __v: 1 } },
+    { $set: { 'participants.$.ready': ready, lastActivityAt: new Date() }, $inc: { __v: 1 } },
+    { returnDocument: 'before' },
   )
-  const after = await WatchParty.findById(room._id)
-  // The key stops two people pressing "ready" at once from announcing it twice.
-  if (!wasReady && rules.statusOf(after) === 'ready') await social.notify(after, 'Everyone is ready.', `ready:${after.__v}`)
-  await social.changed(after)
+  if (before) {
+    const wasReady = rules.statusOf(before) === 'ready'
+    before.participants.find((p) => same(p.user, req.user)).ready = ready
+    if (!wasReady && rules.statusOf(before) === 'ready') await social.notify(before, 'Everyone is ready.')
+    await social.changed(before)
+  }
   res.json(await view(room._id, req.user._id))
 }
 
@@ -232,14 +240,14 @@ export async function removeParticipant(req, res) {
   res.json(await view(room._id, req.user._id))
 }
 
-// A leaving host hands the room to whoever has been there longest; the last person out ends it.
-export async function leaveRoom(req, res) {
+// A leaving host hands the room to the longest-standing participant who is present; the last person out ends it.
+export const leaveRoom = (config) => async (req, res) => {
   const room = await memberRoom(req, { open: false })
   const open = !['ended', 'expired'].includes(rules.statusOf(room))
   const wasHost = same(room.host, req.user)
   room.participants = room.participants.filter((p) => !same(p.user, req.user))
   if (!room.participants.length) end(room)
-  else if (wasHost) room.host = room.participants[0].user
+  else if (wasHost) room.host = successor(room, config.partyHostGraceMs)
   await save(room)
   await social.drop(room.id, req.user._id, 'left')
   if (open && room.participants.length) {

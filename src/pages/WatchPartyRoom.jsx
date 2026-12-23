@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Check, Info, Lock, LockOpen, MessageCircle, PanelRightClose, Settings, Users } from 'lucide-react'
 import Button from '../components/ui/Button'
 import ErrorState from '../components/ui/ErrorState'
@@ -13,6 +13,7 @@ import CompletionScreen from '../components/party/CompletionScreen'
 import InvitePanel from '../components/party/InvitePanel'
 import ParticipantList from '../components/party/ParticipantList'
 import { FloatingReactions, ReactionBar } from '../components/party/Reactions'
+import ConnectionStatus from '../components/party/ConnectionStatus'
 import { panelClass } from '../components/party/styles'
 import { useToast } from '../context/ToastContext'
 import useDocumentTitle from '../hooks/useDocumentTitle'
@@ -62,9 +63,17 @@ function Room({ id }) {
   const [finished, setFinished] = useState(false)
   const path = `/watch-party/rooms/${id}`
 
-  const reload = () => setTick((n) => n + 1)
+  // Several events often arrive together (someone joins: a message, a change); reload once for them.
+  const reload = useMemo(() => {
+    let timer
+    const run = () => { clearTimeout(timer); timer = setTimeout(() => setTick((n) => n + 1), 150) }
+    run.cancel = () => clearTimeout(timer)
+    return run
+  }, [])
+  useEffect(() => reload.cancel, [reload])
+  const { pathname } = useLocation()
   const closed = CLOSED.includes(room?.status)
-  const live = usePartySocket(id, Boolean(room) && !closed && error?.status !== 404, {
+  const live = usePartySocket(id, Boolean(room) && !closed && ![401, 404].includes(error?.status), {
     onChange: reload,
     onRemoved: (reason) => { if (reason === 'removed') notify('The host removed you from this room.', { type: 'error' }); reload() },
   })
@@ -75,7 +84,8 @@ function Room({ id }) {
     let timer
     const load = () => api(path, { signal: controller.signal }).then(
       (data) => { setRoom(data); setError(null); if (!CLOSED.includes(data.status)) timer = setTimeout(load, live.connected ? LIVE_POLL_MS : POLL_MS) },
-      (err) => { if (!isAbort(err)) { setError(err); if (err.status !== 404) timer = setTimeout(load, POLL_MS * 2) } },
+      // Only trouble that can pass is retried: no connection, rate limit or a server error.
+      (err) => { if (!isAbort(err)) { setError(err); if (!err.status || err.status === 429 || err.status >= 500) timer = setTimeout(load, POLL_MS * 2) } },
     )
     load()
     return () => { controller.abort(); clearTimeout(timer) }
@@ -101,6 +111,14 @@ function Room({ id }) {
   if (chatVisible && lastId !== seen) setSeen(lastId)
   const unread = chatVisible ? 0 : live.messages.filter((m) => m.kind !== 'system' && (!seen || m.id > seen)).length
 
+  if (error?.status === 401 || live.status === 'signed-out') {
+    return (
+      <div className="container-page pt-28">
+        <ErrorState error={{ message: 'Your sign-in has ended. Log in again to return to the party.' }} title="Signed out" />
+        <Link to="/login" state={{ from: pathname }} reloadDocument className="mt-4 inline-block font-bold text-amber underline">Log in again</Link>
+      </div>
+    )
+  }
   if (error?.status === 404 || (error && !room)) return <div className="container-page pt-28"><ErrorState error={error} title="Room unavailable" /><Button to="/watch-party" className="mt-4">Back to Watch Party</Button></div>
   if (!room) return <LoadingSkeleton />
 
@@ -125,8 +143,15 @@ function Room({ id }) {
       className={active ? '' : 'sm:grid-cols-2'}
       onRemove={(userId) => act(`/participants/${userId}`, 'DELETE')} onTransfer={(userId) => act('/host', 'POST', { userId })} />
   )
+  // Arrow keys move between the two tabs, as screen-reader users expect.
+  const onTabKey = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    const next = tab === 'chat' ? 'people' : 'chat'
+    setTab(next)
+    document.getElementById(`tab-${next}`)?.focus()
+  }
   const tabButton = (name, label, Icon, badge) => (
-    <button type="button" role="tab" id={`tab-${name}`} aria-selected={tab === name} aria-controls={`panel-${name}`} onClick={() => setTab(name)}
+    <button type="button" role="tab" id={`tab-${name}`} aria-selected={tab === name} aria-controls={`panel-${name}`} onClick={() => setTab(name)} onKeyDown={onTabKey} tabIndex={tab === name ? 0 : -1}
       className={`flex flex-1 items-center justify-center gap-2 border-b-2 py-3 text-sm font-bold ${tab === name ? 'border-amber text-cream' : 'border-transparent text-muted hover:text-cream'}`}>
       <Icon size={16} aria-hidden="true" /> {label}
       {badge ? <span className="rounded-full bg-amber px-1.5 text-xs text-ink">{badge}</span> : null}
@@ -136,10 +161,11 @@ function Room({ id }) {
   return (
     <div className={`container-page grid items-start gap-4 pb-16 pt-24 ${panel ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
       <div className="flex min-w-0 flex-col gap-4 lg:col-start-1">
+        <ConnectionStatus status={live.status} onRetry={live.retry} />
         {playing ? (
           <>
             <div className="relative">
-              <PartyPlayer key={`${room.id}-${isHost}`} socket={live.socket} roomId={room.id} movieId={movie.id} isHost={isHost} onFinished={setFinished} />
+              <PartyPlayer key={`${room.id}-${movie.id}`} socket={live.socket} roomId={room.id} movieId={movie.id} isHost={isHost} onFinished={setFinished} />
               <FloatingReactions reactions={live.reactions} className="aspect-video" />
             </div>
             <ReactionBar onReact={live.react} disabled={!live.connected} />
@@ -167,11 +193,11 @@ function Room({ id }) {
                 {tabButton('people', `People (${participants.length})`, Users)}
               </div>
             ) : <h2 className="flex-1 px-4 py-3 text-sm font-bold">Party chat</h2>}
-            <button type="button" onClick={() => setPanel(false)} aria-label="Hide chat panel" className="mr-2 rounded-lg p-2 text-muted hover:bg-white/10 hover:text-cream"><PanelRightClose size={18} /></button>
+            <button type="button" onClick={() => setPanel(false)} aria-label="Hide chat panel" className="mr-1 grid size-11 place-items-center rounded-lg text-muted hover:bg-white/10 hover:text-cream"><PanelRightClose size={18} /></button>
           </div>
           {/* Hidden rather than removed, so a half-written message survives a tab change. */}
           <div id="panel-chat" className={`${chatVisible ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col`}>
-            <ChatPanel messages={live.messages} loaded={live.loaded} connected={live.connected} selfId={me?.id} isHost={isHost} onSend={live.send} />
+            <ChatPanel messages={live.messages} loaded={live.loaded} joinError={live.joinError} connected={live.connected} selfId={me?.id} isHost={isHost} onSend={live.send} />
           </div>
           {active && tab === 'people' && <div id="panel-people" className="flex-1 overflow-y-auto p-3">{people}</div>}
       </aside>

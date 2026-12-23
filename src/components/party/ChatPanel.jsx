@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, Loader2, Megaphone, MessageCircle, Send } from 'lucide-react'
 import Avatar from '../ui/Avatar'
 import { MAX_MESSAGE } from '../../lib/partyChat'
@@ -7,7 +7,7 @@ const clock = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', min
 // crypto.randomUUID needs HTTPS; this also works on a LAN address.
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
 
-function Message({ message: m, own }) {
+const Message = memo(function Message({ message: m, own }) {
   if (m.kind === 'system') {
     return <li className="px-2 text-center text-xs text-muted">{m.text} <span className="opacity-70">· {clock(m.at)}</span></li>
   }
@@ -26,9 +26,9 @@ function Message({ message: m, own }) {
       </div>
     </li>
   )
-}
+})
 
-export default function ChatPanel({ messages, loaded, connected, selfId, isHost, onSend }) {
+export default function ChatPanel({ messages, loaded, joinError, connected, selfId, isHost, onSend }) {
   const [text, setText] = useState('')
   const [announce, setAnnounce] = useState(false)
   const [sending, setSending] = useState(false)
@@ -70,7 +70,7 @@ export default function ChatPanel({ messages, loaded, connected, selfId, isHost,
     draftId.current ??= newId()
     try {
       await onSend(body, draftId.current, isHost && announce)
-      setText('')
+      setText((t) => (t.trim() === body ? '' : t)) // keep anything typed while it was sending
       setAnnounce(false)
       draftId.current = null
       toBottom()
@@ -88,7 +88,7 @@ export default function ChatPanel({ messages, loaded, connected, selfId, isHost,
           {!messages.length && (
             <li className="m-auto flex flex-col items-center gap-2 text-center text-sm text-muted">
               <MessageCircle aria-hidden="true" />
-              {loaded ? 'No messages yet. Say hello to the party.' : 'Loading chat…'}
+              {loaded ? 'No messages yet. Say hello to the party.' : joinError || 'Loading chat…'}
             </li>
           )}
           {messages.map((m) => <Message key={m.id} message={m} own={m.userId === selfId} />)}
@@ -102,6 +102,7 @@ export default function ChatPanel({ messages, loaded, connected, selfId, isHost,
 
       <form onSubmit={submit} className="border-t border-line p-3">
         {!connected && <p role="status" className="mb-2 text-xs text-muted">Reconnecting to chat…</p>}
+        {connected && joinError && <p role="status" className="mb-2 text-xs text-ember">Chat is not up to date: {joinError}</p>}
         {error && <p role="alert" className="mb-2 text-xs text-ember">Not sent: {error}</p>}
         <div className="flex items-end gap-2">
           {/* 16px on phones, so iOS does not zoom the page on focus */}

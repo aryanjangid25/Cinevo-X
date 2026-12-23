@@ -242,6 +242,16 @@ All responses are `Cache-Control: no-store`; 401 signed out, 403 not an admin. R
 
 Movie editing, featuring, availability, import and delete use the existing `/api/catalog/movies` admin endpoints. Storage and upload history use `/api/storage` and `/api/upload-logs`.
 
+## Watch Party - `/api/watch-party` (signed-in members)
+| Method and path | |
+| --- | --- |
+| `GET /code/:code`, `POST /join` | Preview and join by code (`password` if set). Rate limited per account. |
+| `POST /rooms`, `GET /rooms/:id`, `PATCH /rooms/:id` | Create (`tmdbId`, optional `password`, `participantLimit`, `expiresInHours`), read, change (host). |
+| `PUT /rooms/:id/ready`, `POST /rooms/:id/start` \| `leave` \| `end` \| `host` | Ready flag; start, leave, end, transfer host. |
+| `DELETE /rooms/:id/participants/:userId` | Remove someone (host). |
+
+Real-time events use Socket.IO at `/api/socket.io`. See [WATCH_PARTY.md](WATCH_PARTY.md).
+
 ## Data model summary
 `User`, `Movie`, `VideoAsset`, `Watchlist`, `WatchHistory`, `Review`, `Category`, `UploadLog` (see `server/src/models/`).
 Unique indexes: `User.email`, `Movie.tmdbId`, `Category.slug`, `Category.tmdbGenreId`, `(user, tmdbId)` on Watchlist / WatchHistory / Review, and `(storage.accountId, storage.bucket, storage.objectKey)` on VideoAsset.

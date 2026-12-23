@@ -17,6 +17,7 @@ const reactionLimit = chat.createRateLimit([[8, 10_000], [30, 60_000]])
 const joinLimit = chat.createRateLimit([[15, 10_000]])
 
 const statusFor = (entry) => (entry.sockets.size ? 'connected' : entry.timer ? 'reconnecting' : 'disconnected')
+export const isConnected = (roomId, userId) => Boolean(presence.get(roomId)?.get(userId)?.sockets.size)
 const snapshot = (roomId) => Object.fromEntries([...(presence.get(roomId) ?? [])].map(([userId, e]) => [userId, statusFor(e)]))
 const publishPresence = (roomId) => io?.to(channel(roomId)).emit('participant:presence', { roomId, presence: snapshot(roomId) })
 
@@ -32,7 +33,12 @@ function connected(roomId, userId, socketId) {
 function disconnected(roomId, userId, socketId) {
   const entry = presence.get(roomId)?.get(userId)
   if (!entry?.sockets.delete(socketId) || entry.sockets.size) return
-  entry.timer = setTimeout(() => { entry.timer = null; publishPresence(roomId) }, RECONNECT_GRACE_MS)
+  entry.timer = setTimeout(() => {
+    entry.timer = null
+    publishPresence(roomId)
+    // Nobody left: forget the room, so memory does not grow with every room ever opened.
+    if ([...(presence.get(roomId)?.values() ?? [])].every((e) => !e.sockets.size && !e.timer)) presence.delete(roomId)
+  }, RECONNECT_GRACE_MS)
   entry.timer.unref()
   publishPresence(roomId)
 }
@@ -81,6 +87,11 @@ export const drop = (roomId, userId, reason) => quietly(async () => {
   publishPresence(roomId)
 })
 
+// Signing out ends this account's live connections; a still signed-in device simply reconnects.
+export const signOutSockets = (userId) => quietly(async () => {
+  for (const s of (await io?.fetchSockets()) ?? []) if (s.data.userId === String(userId)) s.disconnect(true)
+})
+
 // ---- socket events ----------------------------------------------------------------------------------------------------
 export function attachSocial(server, socket, signedInUser) {
   io = server
@@ -91,7 +102,7 @@ export function attachSocial(server, socket, signedInUser) {
     if (typeof ack !== 'function') return
     try {
       const user = await signedInUser(socket)
-      if (!user) return ack({ error: 'Please sign in again.' })
+      if (!user) return ack({ error: 'Please sign in again.', code: 'unauthorized' })
       if (!limit(String(user._id))) return ack({ error: 'You are going too fast. Wait a moment.', limited: true })
       const roomId = payload?.roomId
       const room = typeof roomId === 'string' && isValidObjectId(roomId) && await WatchParty.findOne({ _id: roomId, 'participants.user': user._id })
@@ -109,6 +120,8 @@ export function attachSocial(server, socket, signedInUser) {
   on('party:join', joinLimit, async ({ room, user }) => {
     socket.data.userId = String(user._id)
     await socket.join(channel(room.id))
+    // The tab may have closed while we were looking things up; its disconnect handler has already run.
+    if (!socket.connected) return { error: 'Disconnected.' }
     joined.add(room.id)
     connected(room.id, socket.data.userId, socket.id)
     return { messages: await chat.history(room._id), presence: snapshot(room.id) }

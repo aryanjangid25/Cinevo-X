@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import Layout from './components/layout/Layout'
 import AdminLayout from './components/admin/AdminLayout'
 import RequireAuth from './components/auth/RequireAuth'
+import PartyRouteError from './components/party/PartyRouteError'
 import GuestOnly from './components/auth/GuestOnly'
 import { AuthProvider } from './context/AuthContext'
 import { AvailabilityProvider } from './context/AvailabilityContext'
@@ -46,9 +47,9 @@ const router = createBrowserRouter([
       { path: '/', element: <Home /> },
       page('/available', () => import('./pages/Available')),
       page('/watch/:id', () => import('./pages/Watch'), RequireAuth),
-      page('/watch-party', () => import('./pages/WatchParty')),
-      page('/watch-party/join/:code', () => import('./pages/WatchParty')),
-      page('/watch-party/room/:id', () => import('./pages/WatchPartyRoom'), RequireAuth),
+      { ...page('/watch-party', () => import('./pages/WatchParty')), errorElement: <PartyRouteError /> },
+      { ...page('/watch-party/join/:code', () => import('./pages/WatchParty')), errorElement: <PartyRouteError /> },
+      { ...page('/watch-party/room/:id', () => import('./pages/WatchPartyRoom'), RequireAuth), errorElement: <PartyRouteError /> },
       page('/moods', () => import('./pages/Moods')),
       page('/movies', () => import('./pages/Movies')),
       page('/categories', () => import('./pages/Categories')),

@@ -4,6 +4,7 @@ import {
   clearSessionCookie, createResetToken, hashPassword, setSessionCookie, sha256, verifyPassword,
 } from '../services/auth.js'
 import { bodyOf } from '../validators/common.js'
+import { signOutSockets } from '../realtime/social.js'
 
 const BAD_CREDENTIALS = 'Incorrect email or password.'
 const BAD_RESET_LINK = 'This reset link is invalid or has expired.'
@@ -29,8 +30,9 @@ export const login = (config) => async (req, res) => {
   res.json({ user })
 }
 
-export const logout = (config) => (_req, res) => {
+export const logout = (config) => async (req, res) => {
   clearSessionCookie(res, config)
+  if (req.user) await signOutSockets(req.user._id)
   res.status(204).end()
 }
 

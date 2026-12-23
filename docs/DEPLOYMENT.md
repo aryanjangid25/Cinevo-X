@@ -58,6 +58,10 @@ Run locally, with `server/.env` pointing at the production database:
 4. Admin > Storage > **Test connection**.
 5. Upload a short video you have the rights to (H.264 + AAC MP4), then **Verify**, **Turn on**, **Publish**, and play it on the live site and on a phone.
 
+## Watch Party
+No new environment variables. Keep the backend at **one instance**, and deploy it before the frontend.
+Details and limitations: [WATCH_PARTY.md](WATCH_PARTY.md).
+
 ## Password-reset e-mail
 Render's free web services cannot connect to SMTP ports 25, 465 or 587. Use a mail provider that offers port **2525**
 (`SMTP_PORT=2525`, `SMTP_SECURE=false`), or a paid Render instance. Without SMTP settings no reset e-mail is sent.
