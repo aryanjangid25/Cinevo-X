@@ -76,7 +76,7 @@ export default function Intro() {
          <rect x="150" y="120" width="330" height="32"/><rect x="150" y="164" width="330" height="31"/>
          <path d="M158 202H472V346Q472 364 454 364H176Q158 364 158 346Z"/>
          <text x="106" y="465" fontSize="67" textLength="420" lengthAdjust="spacingAndGlyphs" fontFamily="'Cinevo Intro', 'Arial Black', sans-serif">CINEVO-X</text>
-         <text x="121" y="516" fontSize="34" textLength="393" fontFamily="'Cinevo Intro', 'Arial Black', sans-serif">SINCE 2026</text>
+         <text x="121" y="516" fontSize="34" textLength="393" fontFamily="'Cinevo Intro', 'Arial Black', sans-serif">SINCE 2020</text>
          <text x="315" y="556" fontSize="21" textAnchor="middle" letterSpacing="4" fontFamily="'Cinevo Intro', 'Arial Black', sans-serif">Founder: Arsney</text>
         </clipPath>
        </defs>

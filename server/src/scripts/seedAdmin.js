@@ -13,7 +13,7 @@ import { hashPassword } from '../services/auth.js'
 const config = loadConfig()
 const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase()
 const password = process.env.ADMIN_PASSWORD || ''
-const name = (process.env.ADMIN_NAME || 'CineVerse Admin').trim()
+const name = (process.env.ADMIN_NAME || 'Cinevo-X Admin').trim()
 
 const fail = (message) => { console.error(message); process.exit(1) }
 if (!isDbConfigured(config)) fail('Set MONGODB_URI in server/.env first.')

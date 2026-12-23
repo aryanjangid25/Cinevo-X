@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import AuthShell from './AuthShell'
+import Logo from '../layout/Logo'
 import FieldsForm from './FieldsForm'
 
 // Centred card used by the login, signup and password-reset pages.
@@ -9,10 +10,7 @@ export default function AuthForm({ title, intro, fields, submitLabel, busyLabel,
   return (
     <AuthShell>
       <div className="rounded-3xl border border-line bg-surface/90 p-6 shadow-2xl shadow-black/50 backdrop-blur sm:p-8">
-        <p className="mb-5 flex items-center gap-2">
-          <img src="/favicon.svg" alt="" className="size-8" />
-          <span className="font-display text-lg font-extrabold tracking-tight">Cinevo<span className="text-amber">-X</span></span>
-        </p>
+        <div className="mb-5 flex"><Logo /></div>
         <h1 className="text-3xl font-extrabold">{title}</h1>
         {intro && <p className="mt-2 text-sm text-muted">{intro}</p>}
         {notice && typeof notice === 'string' && <p role="status" className="mt-4 rounded-xl border border-amber/40 bg-amber/10 px-3.5 py-3 text-sm font-bold text-amber">{notice}</p>}
