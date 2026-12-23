@@ -103,7 +103,7 @@ export default function Intro() {
        </g>
      
        <text className="cx-name" x="106" y="465" fontSize="67" textLength="420" lengthAdjust="spacingAndGlyphs" fill="#fff">CINEVO-X</text>
-       <text className="cx-since" x="121" y="516" fontSize="34" textLength="393" lengthAdjust="spacing" fill="#b9bbc0">SINCE 2026</text>
+       <text className="cx-since" x="121" y="516" fontSize="34" textLength="393" lengthAdjust="spacing" fill="#b9bbc0">SINCE 2020</text>
        <text className="cx-founder" x="315" y="556" fontSize="21" textAnchor="middle" letterSpacing="4" fill="#a4a6ab">Founder: Arsney</text>
      
        <g clipPath="url(#cx-logo)"><rect className="cx-sweep" x="-40" y="90" width="110" height="450" fill="url(#cx-shine)"/></g>
