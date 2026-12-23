@@ -14,6 +14,8 @@ const schema = new mongoose.Schema(
     isLocked: { type: Boolean, default: false },
     status: { type: String, enum: ['waiting', 'active', 'ended'], default: 'waiting' }, // "ready" and "expired" are derived
     startedAt: Date,
+    endedAt: Date,
+    attendees: [{ type: ObjectId, ref: 'User' }], // everyone who was in the room once the party had started
     playback: { position: Number, playing: Boolean, at: Number, by: ObjectId, version: Number },
     expiresAt: { type: Date, required: true },
     lastActivityAt: { type: Date, default: Date.now },

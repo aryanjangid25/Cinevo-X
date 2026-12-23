@@ -26,6 +26,7 @@ export function createWatchPartyRouter({ config }) {
   router.post('/rooms/:id/start', id, validate, c.startRoom)
   router.post('/rooms/:id/leave', id, validate, c.leaveRoom)
   router.post('/rooms/:id/end', id, validate, c.endRoom)
+  router.post('/rooms/:id/host', id, body('userId').isMongoId().withMessage('Choose a participant.'), validate, c.transferHost)
   router.delete('/rooms/:id/participants/:userId', id, objectIdParam('userId'), validate, c.removeParticipant)
   return router
 }
