@@ -1,4 +1,4 @@
-# CineVerse
+# Cinevo-X
 
 A full-stack movie streaming platform: browse real TMDB data, keep a personal list, and stream videos that an
 admin has uploaded to private AWS S3 storage and verified.
