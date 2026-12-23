@@ -59,7 +59,7 @@ const PUBLIC = new Set([
   'GET /api/movies/:id/similar', 'GET /api/movies/mood/:mood', 'GET /api/movies/:key', // TMDB proxy (no database, no user data)
 ])
 // Signed-in members may use these; everything else that is not public is admin-only.
-const MEMBER_PREFIXES = ['/api/history', '/api/watchlist', '/api/playback', '/api/recommendations', '/api/reviews', '/api/users/me']
+const MEMBER_PREFIXES = ['/api/history', '/api/watchlist', '/api/playback', '/api/recommendations', '/api/reviews', '/api/users/me', '/api/watch-party']
 const memberAllowed = (t) => MEMBER_PREFIXES.some((p) => t.startsWith(p))
 
 let server, base, cfg, memberToken, adminToken, suspendedToken
@@ -137,7 +137,8 @@ const fieldNames = (kind) => {
   return [...names]
 }
 // Routes whose controller takes no input at all (nothing to validate), so a hostile body cannot reach anything.
-const NO_INPUT = new Set(['POST /api/auth/logout', 'DELETE /api/history', 'POST /api/playback/:tmdbId/play', 'POST /api/uploads/:id/complete', 'POST /api/video-assets/:id/verify'])
+const NO_INPUT = new Set(['POST /api/auth/logout', 'DELETE /api/history', 'POST /api/playback/:tmdbId/play', 'POST /api/uploads/:id/complete', 'POST /api/video-assets/:id/verify',
+  'POST /api/watch-party/rooms/:id/start', 'POST /api/watch-party/rooms/:id/leave', 'POST /api/watch-party/rooms/:id/end'])
 
 describe('hostile input is rejected by validation, never reaches the database', () => {
   const table = routeTable().filter((r) => !r.template.startsWith('/api/movies') && !r.template.startsWith('/api/stream'))
@@ -162,7 +163,7 @@ describe('hostile input is rejected by validation, never reaches the database', 
   const NO_QUERY = new Set(['GET /api/available/ids', 'GET /api/available/:tmdbId', 'GET /api/categories', 'GET /api/watchlist/ids', 'GET /api/auth/me', 'GET /api/admin/overview',
     'GET /api/admin/analytics', 'GET /api/users/me', 'GET /api/catalog/movies/tmdb/:tmdbId', 'GET /api/catalog/movies/:id', 'GET /api/history/:tmdbId',
     'GET /api/video-assets/:id', 'GET /api/video-assets/:id/subtitles', 'GET /api/users/:id', 'GET /api/uploads/:id', 'GET /api/playback/:tmdbId', 'GET /api/playback/:tmdbId/subtitles/:subId',
-    'GET /api/recommendations', 'GET /api/admin/tmdb/:tmdbId/images'])
+    'GET /api/recommendations', 'GET /api/admin/tmdb/:tmdbId/images', 'GET /api/watch-party/rooms/:id'])
   for (const { method, template } of table.filter((r) => r.method === 'GET')) {
     const key = `${method} ${template}`
     if (NO_QUERY.has(key)) continue

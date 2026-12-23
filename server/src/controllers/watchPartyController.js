@@ -1,7 +1,8 @@
-import { Movie, WatchParty } from '../models/index.js'
+import { Movie, User, WatchParty } from '../models/index.js'
 import { AVAILABLE_MOVIE, findAvailableMovie, pickPlayableAsset } from '../services/playback.js'
 import { comparePassword, hashPassword } from '../services/auth.js'
 import * as rules from '../services/watchPartyRules.js'
+import * as social from '../realtime/social.js'
 import { HttpError } from '../utils/httpError.js'
 import { bodyOf } from '../validators/common.js'
 
@@ -13,6 +14,8 @@ const expiry = (hours) => {
   const expiresAt = new Date(Date.now() + hours * HOUR)
   return { expiresAt, purgeAt: new Date(expiresAt.getTime() + rules.PURGE_AFTER_MS) }
 }
+
+const nameOf = async (userId) => (await User.findById(userId))?.name ?? 'Someone'
 
 async function availableMovie(tmdbId) {
   const found = await findAvailableMovie(tmdbId)
@@ -30,7 +33,7 @@ const movieCard = (m) => m && ({
 
 async function view(roomId, userId) {
   const room = await WatchParty.findById(roomId).select('+passwordHash')
-    .populate('participants.user', 'name avatar').populate('movie', '-videoAssets')
+    .populate('participants.user', 'name avatar').populate('attendees', 'name avatar').populate('movie', '-videoAssets')
   const status = rules.statusOf(room)
   const available = Boolean(room.movie) && await stillAvailable(room.movie._id)
   return {
@@ -42,6 +45,9 @@ async function view(roomId, userId) {
     hasPassword: Boolean(room.passwordHash),
     participantLimit: room.participantLimit,
     expiresAt: room.expiresAt,
+    startedAt: room.startedAt ?? null,
+    endedAt: room.endedAt ?? null,
+    attendees: room.attendees.map((u) => ({ id: u.id, name: u.name, avatar: u.avatar })),
     movie: movieCard(room.movie),
     movieAvailable: available,
     startBlocker: rules.startBlocker(room, available),
@@ -73,6 +79,7 @@ async function save(room) {
 
 const end = (room) => {
   room.status = 'ended'
+  room.endedAt = new Date()
   room.purgeAt = new Date(Date.now() + rules.PURGE_AFTER_MS)
 }
 
@@ -138,6 +145,10 @@ export async function joinRoom(req, res) {
     { $push: { participants: { user: userId } }, $set: { lastActivityAt: new Date() }, $inc: { __v: 1 } },
   )
   if (!result.modifiedCount) throw new HttpError(409, 'The room just changed. Please try again.')
+  await WatchParty.updateOne({ _id: room._id, status: 'active' }, { $addToSet: { attendees: userId } })
+  const after = await WatchParty.findById(room._id)
+  await social.notify(after, `${req.user.name} joined the party.`)
+  await social.changed(after, 'participant:joined')
   res.json(await view(room._id, userId))
 }
 
@@ -154,6 +165,8 @@ export async function getRoom(req, res) {
 export const updateRoom = (config) => async (req, res) => {
   const room = await memberRoom(req, { host: true })
   const { isLocked, participantLimit, password, expiresInHours, tmdbId } = bodyOf(req)
+  const notes = []
+  if (isLocked !== undefined && isLocked !== room.isLocked) notes.push(isLocked ? 'The host locked the room.' : 'The host unlocked the room.')
   if (isLocked !== undefined) room.isLocked = isLocked
   if (participantLimit !== undefined) {
     if (participantLimit < room.participants.length) throw new HttpError(400, 'The limit is below the number of people already here.')
@@ -167,18 +180,26 @@ export const updateRoom = (config) => async (req, res) => {
     if (!same(room.movie, movie)) {
       room.movie = movie._id
       room.participants.forEach((p) => { p.ready = false })
+      notes.push(`The host picked a new movie: ${movie.title}.`)
     }
   }
   await save(room)
+  for (const note of notes) await social.notify(room, note)
+  await social.changed(room)
   res.json(await view(room._id, req.user._id))
 }
 
 export async function setReady(req, res) {
   const room = await memberRoom(req)
+  const wasReady = rules.statusOf(room) === 'ready'
   await WatchParty.updateOne(
     { _id: room._id, 'participants.user': req.user._id },
     { $set: { 'participants.$.ready': bodyOf(req).ready, lastActivityAt: new Date() }, $inc: { __v: 1 } },
   )
+  const after = await WatchParty.findById(room._id)
+  // The key stops two people pressing "ready" at once from announcing it twice.
+  if (!wasReady && rules.statusOf(after) === 'ready') await social.notify(after, 'Everyone is ready.', `ready:${after.__v}`)
+  await social.changed(after)
   res.json(await view(room._id, req.user._id))
 }
 
@@ -189,7 +210,10 @@ export async function startRoom(req, res) {
   if (blocker) throw new HttpError(409, blocker)
   room.status = 'active'
   room.startedAt = new Date()
+  room.attendees = room.participants.map((p) => p.user)
   await save(room)
+  await social.notify(room, 'The party has started.')
+  await social.changed(room)
   res.json(await view(room._id, req.user._id))
 }
 
@@ -198,19 +222,31 @@ export async function removeParticipant(req, res) {
   const { userId } = req.params
   if (same(userId, req.user)) throw new HttpError(400, 'Use "Leave" or "End room" for yourself.')
   if (!room.participants.some((p) => same(p.user, userId))) throw new HttpError(404, 'That person is not in the room.')
+  const name = await nameOf(userId)
   room.participants = room.participants.filter((p) => !same(p.user, userId))
   room.removed.addToSet(userId)
   await save(room)
+  await social.drop(room.id, userId, 'removed')
+  await social.notify(room, `${name} was removed by the host.`)
+  await social.changed(room, 'participant:left')
   res.json(await view(room._id, req.user._id))
 }
 
 // A leaving host hands the room to whoever has been there longest; the last person out ends it.
 export async function leaveRoom(req, res) {
   const room = await memberRoom(req, { open: false })
+  const open = !['ended', 'expired'].includes(rules.statusOf(room))
+  const wasHost = same(room.host, req.user)
   room.participants = room.participants.filter((p) => !same(p.user, req.user))
   if (!room.participants.length) end(room)
-  else if (same(room.host, req.user)) room.host = room.participants[0].user
+  else if (wasHost) room.host = room.participants[0].user
   await save(room)
+  await social.drop(room.id, req.user._id, 'left')
+  if (open && room.participants.length) {
+    await social.notify(room, `${req.user.name} left the party.`)
+    if (wasHost) await social.notify(room, `${await nameOf(room.host)} is now the host.`)
+    await social.changed(room, wasHost ? 'host:changed' : 'participant:left')
+  }
   res.status(204).end()
 }
 
@@ -218,5 +254,24 @@ export async function endRoom(req, res) {
   const room = await memberRoom(req, { host: true })
   end(room)
   await save(room)
+  await social.notify(room, 'The host ended the party.')
+  await social.changed(room)
   res.json(await view(room._id, req.user._id))
+}
+
+export async function transferHost(req, res) {
+  const room = await memberRoom(req, { host: true })
+  const { userId } = bodyOf(req)
+  if (same(userId, req.user)) throw new HttpError(400, 'You are already the host.')
+  if (!room.participants.some((p) => same(p.user, userId))) throw new HttpError(404, 'That person is not in the room.')
+  // Atomic: only the current host can hand over, and only to someone still in the room.
+  const next = await WatchParty.findOneAndUpdate(
+    { _id: room._id, host: req.user._id, 'participants.user': userId },
+    { $set: { host: userId, lastActivityAt: new Date() }, $inc: { __v: 1 } },
+    { returnDocument: 'after' },
+  )
+  if (!next) throw new HttpError(409, 'The room just changed. Please try again.')
+  await social.notify(next, `${await nameOf(userId)} is now the host.`)
+  await social.changed(next, 'host:changed')
+  res.json(await view(next._id, req.user._id))
 }

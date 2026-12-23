@@ -37,3 +37,7 @@
 
 /* Subtitles drawn by the browser inside the player */
 .player-video::cue { background: rgba(0, 0, 0, 0.78); color: #fff; font-size: 1.15em; line-height: 1.35; }
+
+/* Watch Party reactions (the reduced-motion rule above turns this off) */
+@keyframes party-float { 0% { opacity: 0; transform: translateY(16px) scale(0.8); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-90px); } }
+.party-float { animation: party-float 3.5s ease-out forwards; }

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { io } from 'socket.io-client'
 import VideoPlayer from '../player/VideoPlayer'
 import Button from '../ui/Button'
 import ErrorState from '../ui/ErrorState'
@@ -7,17 +6,19 @@ import LoadingSkeleton from '../ui/LoadingSkeleton'
 import usePlaybackSource from '../../hooks/usePlaybackSource'
 import { correction, expectedPosition } from '../../lib/partySync'
 
-export default function PartyPlayer({ roomId, movieId, isHost }) {
+// `socket` is the room page's connection (usePartySocket), shared with chat and reactions.
+export default function PartyPlayer({ socket, roomId, movieId, isHost, onFinished }) {
   const { source, error, renew, retry } = usePlaybackSource(movieId)
   const box = useRef(null)
   const join = useRef(() => {})
+  const finished = useRef(onFinished)
+  useEffect(() => { finished.current = onFinished })
   const [notice, setNotice] = useState('Connecting…')
   const [blocked, setBlocked] = useState(false)
   const ready = Boolean(source)
 
   useEffect(() => {
-    if (!ready) return undefined
-    const socket = io(import.meta.env.VITE_API_URL || window.location.origin, { path: '/api/socket.io', withCredentials: true })
+    if (!ready || !socket) return undefined
     const video = () => box.current?.querySelector('video')
     let state = null
     let received = 0
@@ -41,6 +42,7 @@ export default function PartyPlayer({ roomId, movieId, isHost }) {
       if (state && next.version < state.version) return // stale
       state = next
       received = performance.now() - delay
+      finished.current?.(Boolean(next.ended))
     }
     const send = (event, extra, then) => {
       const sent = performance.now()
@@ -72,18 +74,22 @@ export default function PartyPlayer({ roomId, movieId, isHost }) {
     const events = ['play', 'pause', 'seeked', 'playing', 'loadedmetadata']
     const el = box.current
     events.forEach((n) => el.addEventListener(n, onMedia, true))
-    socket.on('connect', sync)
-    socket.on('disconnect', () => setNotice('Reconnecting…'))
-    socket.on('connect_error', () => setNotice('Cannot reach the party server. Retrying…'))
-    socket.on('playback:state', (next) => { accept(next); apply() })
+    const listeners = {
+      connect: sync,
+      disconnect: () => setNotice('Reconnecting…'),
+      connect_error: () => setNotice('Cannot reach the party server. Retrying…'),
+      'playback:state': (next) => { accept(next); apply() },
+    }
+    for (const [name, fn] of Object.entries(listeners)) socket.on(name, fn)
+    sync() // the socket is usually connected already
     const beat = setInterval(sync, 4000)
     return () => {
       clearInterval(beat)
       clearTimeout(timer)
       events.forEach((n) => el.removeEventListener(n, onMedia, true))
-      socket.disconnect()
+      for (const [name, fn] of Object.entries(listeners)) socket.off(name, fn)
     }
-  }, [ready, roomId, isHost, movieId])
+  }, [ready, socket, roomId, isHost, movieId])
 
   if (error) return <ErrorState error={{ message: 'This video could not be loaded.' }} title="Playback unavailable" onRetry={retry} />
   if (!source) return <LoadingSkeleton />

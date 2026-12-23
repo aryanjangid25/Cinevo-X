@@ -7,6 +7,7 @@ import { authenticate } from '../middleware/auth.js'
 import { WatchParty } from '../models/index.js'
 import { pickPlayableAsset } from '../services/playback.js'
 import { statusOf } from '../services/watchPartyRules.js'
+import { attachSocial } from './social.js'
 
 export const positionAt = ({ position = 0, playing, at } = {}, duration, now = Date.now()) =>
   Math.min(position + (playing && at ? (now - at) / 1000 : 0), duration || Infinity)
@@ -21,7 +22,7 @@ const view = (room, duration) => {
 export function attachPartySocket(httpServer, config) {
   // Under /api so the existing Vercel rewrite and Vite proxy carry it, with the same cookie.
   const io = new Server(httpServer, {
-    path: '/api/socket.io', maxHttpBufferSize: 2000,
+    path: '/api/socket.io', maxHttpBufferSize: 4000, // room for a 500-character chat message in any script
     allowRequest: (req, done) => done(null, !req.headers.origin || config.clientOrigins.includes(req.headers.origin)),
   })
   const signedInUser = async (socket) => {
@@ -37,6 +38,7 @@ export function attachPartySocket(httpServer, config) {
   })
 
   io.on('connection', (socket) => {
+    attachSocial(io, socket, signedInUser)
     let recent = []
     const on = (event, handler) => socket.on(event, async (payload, ack) => {
       if (typeof ack !== 'function') return
