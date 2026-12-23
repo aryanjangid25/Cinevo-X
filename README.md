@@ -15,6 +15,7 @@ _Add images from the deployed site to `docs/screenshots/` and link them here (ho
 - **Find Similar Movies** on the movie page: TMDB recommendations and similar titles, genres, themes (keywords), director and lead cast, ranked and explained. API: `GET /api/movies/:id/similar?explain=true&page=1` (public, no user data).
 - Accounts with bcrypt passwords, `httpOnly` cookie sessions, password reset, profiles, user and admin roles
 - My List, Continue Watching, watch history and reviews, stored per account
+- Watch Party: private rooms, synchronized playback, live chat and reactions ([docs/WATCH_PARTY.md](docs/WATCH_PARTY.md))
 - **Made For You** (Cinevo Intelligence): per-person ranked recommendations with reasons, favourite-genre onboarding and a trending fallback
   ([how it works](docs/API.md#recommendations---get-apirecommendations-user))
 - Direct-to-S3 multipart uploads with progress, cancel and resume, across one or two AWS accounts

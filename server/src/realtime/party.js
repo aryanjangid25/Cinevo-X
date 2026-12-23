@@ -8,6 +8,12 @@ import { WatchParty } from '../models/index.js'
 import { pickPlayableAsset } from '../services/playback.js'
 import { statusOf } from '../services/watchPartyRules.js'
 import { attachSocial } from './social.js'
+import { createRateLimit } from '../services/partyChat.js'
+import { keepAlive } from '../services/watchPartyHost.js'
+
+export const MAX_SOCKETS_PER_USER = 8
+const SESSION_CHECK_MS = 60_000
+const DURATION_CACHE_MS = 30_000
 
 export const positionAt = ({ position = 0, playing, at } = {}, duration, now = Date.now()) =>
   Math.min(position + (playing && at ? (now - at) / 1000 : 0), duration || Infinity)
@@ -33,34 +39,72 @@ export function attachPartySocket(httpServer, config) {
     await authenticate(config)(req, null, (err) => { if (err) throw err })
     return req.user
   }
+  // Every heartbeat needs the movie's length; looking it up once every half minute is enough.
+  const durations = new Map()
+  const durationOf = async (movieId) => {
+    const key = String(movieId)
+    const hit = durations.get(key)
+    if (hit && Date.now() - hit.at < DURATION_CACHE_MS) return hit.value
+    const value = (await pickPlayableAsset(movieId))?.durationSeconds ?? null
+    if (durations.size > 500) durations.clear()
+    durations.set(key, { value, at: Date.now() })
+    return value
+  }
+  const limit = createRateLimit([[60, 10_000]]) // per user, across all their tabs
+  const open = new Map() // userId -> number of sockets
+
   io.use(async (socket, next) => {
-    try { next((await signedInUser(socket)) ? undefined : new Error('unauthorized')) } catch { next(new Error('unavailable')) }
+    try {
+      const user = await signedInUser(socket)
+      if (!user) return next(new Error('unauthorized'))
+      socket.data.userId = String(user._id)
+      if ((open.get(socket.data.userId) ?? 0) >= MAX_SOCKETS_PER_USER) return next(new Error('too many connections'))
+      next()
+    } catch (err) {
+      console.error(`Watch Party connection check failed: ${err.message}`)
+      next(new Error('unavailable'))
+    }
   })
 
   io.on('connection', (socket) => {
+    const { userId } = socket.data
+    open.set(userId, (open.get(userId) ?? 0) + 1)
+    // A signed-out, suspended or expired session must stop receiving, even if it never sends anything.
+    const endSession = () => { socket.emit('session:expired'); socket.disconnect(true) }
+    const check = setInterval(() => signedInUser(socket).then((user) => { if (!user) endSession() }, () => {}), config.partySessionCheckMs ?? SESSION_CHECK_MS)
+    check.unref()
+    socket.on('disconnect', () => {
+      clearInterval(check)
+      if (open.get(userId) > 1) open.set(userId, open.get(userId) - 1)
+      else open.delete(userId)
+    })
+
     attachSocial(io, socket, signedInUser)
-    let recent = []
-    const on = (event, handler) => socket.on(event, async (payload, ack) => {
+    let queue = Promise.resolve() // one at a time per socket, so a later seek can never be overwritten by an earlier one
+    const on = (event, handler) => socket.on(event, (payload, ack) => {
       if (typeof ack !== 'function') return
-      const now = Date.now()
-      recent = recent.filter((t) => now - t < 10_000)
-      if (recent.push(now) > 30) return ack({ error: 'Too many requests.' })
-      try {
-        const { roomId } = payload ?? {}
-        const user = await signedInUser(socket) // re-checked, so suspension and sign-out apply at once
-        const room = user && isValidObjectId(roomId) && await WatchParty.findOne({ _id: roomId, 'participants.user': user._id })
-        if (!room || ['ended', 'expired'].includes(statusOf(room))) {
-          socket.leave(String(roomId))
-          return ack({ error: 'Room not available.' })
+      if (!limit(userId)) return ack({ error: 'Too many requests.' })
+      queue = queue.then(async () => {
+        try {
+          const { roomId } = payload ?? {}
+          const user = await signedInUser(socket) // re-checked, so suspension and sign-out apply at once
+          if (!user) { ack({ error: 'Please sign in again.', code: 'unauthorized' }); return endSession() }
+          const room = typeof roomId === 'string' && isValidObjectId(roomId) && await WatchParty.findOne({ _id: roomId, 'participants.user': user._id })
+          if (!room || ['ended', 'expired'].includes(statusOf(room))) {
+            if (typeof roomId === 'string') socket.leave(roomId)
+            return ack({ error: 'Room not available.' })
+          }
+          await keepAlive(room, user._id, config.partyHostGraceMs)
+          if (room.status !== 'active') return ack({ error: 'The party has not started.' })
+          ack(await handler({ room, user, duration: await durationOf(room.movie), payload }))
+        } catch (err) {
+          console.error(`Watch Party ${event} failed: ${err.message}`)
+          ack({ error: 'Something went wrong.' })
         }
-        if (room.status !== 'active') return ack({ error: 'The party has not started.' })
-        const duration = (await pickPlayableAsset(room.movie))?.durationSeconds ?? null
-        ack(await handler({ room, user, duration, payload }))
-      } catch { ack({ error: 'Something went wrong.' }) }
+      })
     })
 
     on('playback:join', async ({ room, duration }) => {
-      socket.data.userId = String(socket.request.user._id)
       await socket.join(room.id)
       return { state: view(room, duration) }
     })
@@ -71,7 +115,7 @@ export function attachPartySocket(httpServer, config) {
       const next = await WatchParty.findOneAndUpdate(
         { _id: room._id, host: user._id },
         { $set: { 'playback.position': position, 'playback.playing': playing, 'playback.at': Date.now(), 'playback.by': user._id, lastActivityAt: new Date() }, $inc: { 'playback.version': 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       if (!next) return { error: 'Only the host can control playback.' }
       const members = new Set(next.participants.map((p) => String(p.user)))

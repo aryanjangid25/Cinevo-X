@@ -5,7 +5,7 @@ import Button from '../ui/Button'
 import Modal from '../ui/Modal'
 
 const STATUS = { connected: ['Connected', 'bg-emerald-400'], reconnecting: ['Reconnecting', 'bg-amber'], disconnected: ['Disconnected', 'bg-zinc-600'] }
-const iconButton = 'rounded-lg p-2 text-muted hover:bg-white/10 disabled:opacity-40'
+const iconButton = 'grid size-11 place-items-center rounded-lg sm:size-9 text-muted hover:bg-white/10 disabled:opacity-40'
 
 export default function ParticipantList({ participants, presence, connected, isHost, closed, busy, onRemove, onTransfer, className = '' }) {
   const [confirm, setConfirm] = useState(null) // { action: 'remove' | 'transfer', person }
