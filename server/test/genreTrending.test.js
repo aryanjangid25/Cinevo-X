@@ -61,6 +61,13 @@ describe('GET /api/recommendations/trending-genres', { skip: URI ? false : 'TEST
     assert.equal(new Set(ids(body)).size, ids(body).length)
     assert.equal(res.headers.get('cache-control'), 'private, no-store')
   })
+  it('gives every chosen favourite its own row, even when activity points elsewhere', async () => {
+    const u = await newUser([35, 18, 27, 878])
+    await WatchHistory.create({ user: u._id, tmdbId: 999_001, title: 'Seen', genres: [{ tmdbId: 28, name: 'Action' }], completed: true, positionSeconds: 100, durationSeconds: 100 })
+    const shown = (await get(u)).body.rows.map((r) => r.genre.id)
+    assert.ok(shown.every((id) => [35, 18, 27, 878].includes(id)))
+    assert.equal((await get(u, '?genre=878')).body.rows[0].genre.id, 878)
+  })
   it('follows each user’s favourites, hides watched titles and pages without repeats', async () => {
     const [action, comedy] = [await newUser([28]), await newUser([35])]
     const first = (await get(action)).body

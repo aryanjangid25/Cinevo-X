@@ -228,6 +228,28 @@ describe('upload API', () => {
       assert.equal(fake.objects.get(`cineverse-videos-one/${started.asset.storage.objectKey}`).size, 9 * 16 * MB + 6 * MB)
     })
 
+    it('can be retried when S3 assembled the file but saving the result failed', async () => {
+      const { asset } = (await start(150 * MB)).body // 10 parts of 16 MB, the last one 6 MB
+      await uploadParts(asset.id, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 16 * MB, 6 * MB)
+      const doc = assets.get(asset.id)
+      const real = doc.save
+      const { uploadId } = doc.upload
+      doc.save = async () => {
+        doc.save = real
+        Object.assign(doc.upload, { status: 'uploading', uploadId, completedAt: undefined }) // nothing was written
+        throw new Error('database is away')
+      }
+      try {
+        assert.equal((await post(`/api/uploads/${asset.id}/complete`)).status, 500)
+        const resume = await call('GET', `/api/uploads/${asset.id}`)
+        assert.equal(resume.body.upload.parts.length, resume.body.upload.partCount)
+        const retry = await post(`/api/uploads/${asset.id}/complete`)
+        assert.equal(retry.status, 200)
+        assert.equal(retry.body.asset.upload.status, 'complete')
+        assert.equal(fake.callsTo('CompleteMultipartUploadCommand').length, 1)
+      } finally { doc.save = real }
+    })
+
     it('discards the file when the stored size is not what was announced', async () => {
       const { asset } = (await start(40 * MB)).body
       await uploadParts(asset.id, [1], 39 * MB) // browser sent a different file

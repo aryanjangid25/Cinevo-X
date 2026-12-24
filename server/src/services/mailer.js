@@ -22,7 +22,7 @@ export function createMailer(config) {
       await transport.sendMail({
         from,
         to,
-        subject: 'Reset your CineVerse password',
+        subject: 'Reset your Cinevo-X password',
         text: `Hi ${name},\n\nUse this link to choose a new password (valid for ${minutes} minutes):\n${link}\n\nIf you did not ask for this, you can ignore this e-mail; your password will not change.`,
         html: `<p>Hi ${escapeHtml(name)},</p><p><a href="${escapeHtml(link)}">Choose a new password</a> (valid for ${minutes} minutes).</p><p>If you did not ask for this, you can ignore this e-mail; your password will not change.</p>`,
       })

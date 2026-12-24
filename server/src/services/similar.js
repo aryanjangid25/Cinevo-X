@@ -1,5 +1,6 @@
 // "Find Similar Movies": merges several TMDB sources into one ranked list and says why each title is there.
 import { normalizeMovie } from '../tmdb/normalize.js'
+import { similarities } from './contentSimilarity.js'
 
 const DAY = 24 * 60 * 60 * 1000
 export const PAGE_SIZE = 20
@@ -84,6 +85,34 @@ export function explainSimilar(c, genreNames) {
   return parts.slice(0, 2).join(' · ')
 }
 
+// The best rule-based matches are re-ranked together with their content similarity. Each needs its own details
+// request (cached for a day), so only the top of the list gets one.
+const COMPARED = 40
+const AT_ONCE = 8
+
+export async function blend(tmdb, source, ranked) {
+  const top = ranked.slice(0, COMPARED)
+  const details = []
+  for (let i = 0; i < top.length; i += AT_ONCE) {
+    details.push(...await Promise.all(top.slice(i, i + AT_ONCE).map((c) => tmdb
+      .get(`/movie/${c.raw.id}`, { append_to_response: 'credits,keywords' }, DAY)
+      .catch(() => null)))) // that title keeps its rule-based place and shows no percentage
+  }
+  const loaded = details.flatMap((d, i) => (d?.id === top[i].raw.id ? [i] : []))
+  if (!loaded.length) return ranked
+  const values = similarities(source, loaded.map((i) => details[i]))
+  const similarity = new Map(loaded.map((index, n) => [index, values[n]]))
+  const average = values.reduce((a, b) => a + b, 0) / values.length
+  const bestRule = Math.max(...top.map((c) => c.score)) || 1
+  const bestSimilarity = Math.max(...values) || 1
+  const mixed = top.map((c, i) => ({
+    ...c,
+    match: Math.round((similarity.get(i) ?? 0) * 100),
+    blended: 0.5 * (c.score / bestRule) + 0.5 * ((similarity.get(i) ?? average) / bestSimilarity),
+  }))
+  return [...mixed.sort((a, b) => b.blended - a.blended), ...ranked.slice(COMPARED)]
+}
+
 export async function findSimilar({ tmdb, id, page, genreNames, region }) {
   // A failure here (unknown movie, TMDB down) is the caller's error to report.
   const source = await tmdb.get(`/movie/${id}`, { append_to_response: 'credits,keywords' }, DAY)
@@ -91,13 +120,13 @@ export async function findSimilar({ tmdb, id, page, genreNames, region }) {
   const settled = await Promise.allSettled(jobs.map((j) => j.load()))
   const found = settled.flatMap((r, i) => (r.status === 'fulfilled' ? [{ ...jobs[i], results: r.value ?? [] }] : []))
   if (!found.length) throw settled[0].reason
-  const ranked = rankSimilar(source, found)
+  const ranked = await blend(tmdb, source, rankSimilar(source, found))
   return {
     page,
     totalPages: Math.max(1, Math.ceil(ranked.length / PAGE_SIZE)),
     totalResults: ranked.length,
     partial: found.length < jobs.length,
     results: ranked.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-      .map((c) => ({ ...normalizeMovie(c.raw, genreNames), reason: explainSimilar(c, genreNames) })),
+      .map((c) => ({ ...normalizeMovie(c.raw, genreNames), reason: explainSimilar(c, genreNames), ...(c.match > 0 && { match: c.match }) })),
   }
 }

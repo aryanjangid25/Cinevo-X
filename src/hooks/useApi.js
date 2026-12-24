@@ -26,6 +26,7 @@ export default function useApi(path, params, { enabled = true, version = '' } = 
     data: settled || refreshing ? result.data : undefined,
     error: settled ? result.error : undefined,
     loading: !settled && !refreshing,
+    refreshing,
     retry: () => setAttempt((n) => n + 1),
   }
 }

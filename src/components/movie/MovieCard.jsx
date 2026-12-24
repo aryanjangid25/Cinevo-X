@@ -14,8 +14,10 @@ import { formatRating, formatYear, hasRating } from '../../lib/format'
 //   movie.progress (0..1)  draws a progress bar over the poster
 //   movie.caption          replaces the rating/date line (e.g. "Watched yesterday")
 //   movie.reason           an extra line saying why it is recommended
+//   movie.match            content similarity in percent (Find Similar Movies)
+//   watchButton            a visible Watchlist button under the card
 //   onRemove(movie)        shows a remove button; `removeLabel` names the action for screen readers
-export default function MovieCard({ movie, onRemove, removeLabel = 'Remove' }) {
+export default function MovieCard({ movie, onRemove, removeLabel = 'Remove', watchButton = false }) {
   const [preview, setPreview] = useState(false)
   const { isAvailable } = useAvailability()
   const available = movie.available ?? isAvailable(movie.id)
@@ -59,10 +61,13 @@ export default function MovieCard({ movie, onRemove, removeLabel = 'Remove' }) {
           <span className="truncate">{[formatYear(movie), movie.genres?.[0]?.name].filter(Boolean).join(' · ')}</span>
         </p>
       )}
+      {movie.match > 0 && <p className="mt-0.5 text-xs font-bold text-amber">{movie.match}% similar</p>}
       {movie.reason && <p className="mt-0.5 line-clamp-2 text-xs text-cream/70" title={movie.reason}>{movie.reason}</p>}
+      {watchButton && <div className="mt-2"><ListButton movie={movie} short /></div>}
       {preview && (
         <Modal open onClose={() => setPreview(false)} title={movie.title}>
           <MovieMeta movie={movie} />
+          {movie.match > 0 && <p className="mt-3 text-sm font-bold text-amber">{movie.match}% similar</p>}
           {movie.reason && <p className="mt-3 text-sm font-bold text-amber">{movie.reason}</p>}
           <p className="my-4 leading-relaxed">{movie.overview || 'No synopsis is available for this title yet.'}</p>
           <div className="flex flex-wrap gap-3">

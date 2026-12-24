@@ -1,4 +1,4 @@
-# Deploying CineVerse
+# Deploying Cinevo-X
 
 Order matters: GitHub, Atlas, Render, Vercel, then AWS. Never paste a secret into a file that Git tracks.
 
@@ -8,7 +8,7 @@ Create an **empty** repository (no README) on GitHub, then from the project fold
     git init -b main
     git add -A
     git status          # no .env file may be listed
-    git commit -m "CineVerse 1.0"
+    git commit -m "Cinevo-X 1.0"
     git remote add origin https://github.com/YOUR-USER/cineverse.git
     git push -u origin main
 

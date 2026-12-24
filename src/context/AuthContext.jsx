@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { api, isAbort } from '../lib/api'
+import { api, isAbort, setUnauthorizedHandler } from '../lib/api'
 
 const AuthContext = createContext(null)
 
@@ -16,6 +16,22 @@ export function AuthProvider({ children }) {
       (err) => { if (!isAbort(err)) setUser(null) }, // server unreachable: show the signed-out UI
     )
     return () => controller.abort()
+  }, [setUser])
+
+  // A request was refused as signed out (expired session, password changed, suspended). Ask the server once
+  // before signing the UI out; if it cannot be reached, leave things as they are.
+  useEffect(() => {
+    let checking = false
+    setUnauthorizedHandler(async () => {
+      if (checking) return
+      checking = true
+      try {
+        const { user } = await api('/auth/me')
+        if (!user) setUser(null)
+      } catch { /* offline or server error */ }
+      checking = false
+    })
+    return () => setUnauthorizedHandler(null)
   }, [setUser])
 
   const value = useMemo(() => ({
