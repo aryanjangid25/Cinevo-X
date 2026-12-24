@@ -57,7 +57,10 @@ export async function trendingByGenre({ user, tmdb, region, genre = null, page =
   const names = new Map(genreList.genres.map((g) => [g.id, g.name]))
   const favourites = (user.favouriteGenres ?? []).filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id) }))
   const scores = genreScores(signals, favourites)
-  let { topGenres } = buildTasteProfile(signals, favourites)
+  // Chosen favourites each get their own row, strongest first. Activity only picks the genres when none are chosen.
+  let topGenres = favourites.length
+    ? [...favourites].sort((a, b) => scores.get(b.id).score - scores.get(a.id).score)
+    : buildTasteProfile(signals).topGenres
   const personalized = topGenres.length > 0
 
   const trending = await fulfilled([1, 2, 3].map((p) => tmdb.get('/trending/movie/week', { page: p })))

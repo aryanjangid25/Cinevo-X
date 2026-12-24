@@ -49,7 +49,7 @@ export async function listUsers(req, res) {
 
 // --- Admin: inspect and manage accounts ------------------------------------------------------------------------
 
-// Account details plus a little of what the person does on CineVerse (counts only, never their list contents).
+// Account details plus a little of what the person does on Cinevo-X (counts only, never their list contents).
 export async function getUser(req, res) {
   const { id } = paramsOf(req)
   const user = await User.findById(id).select('-favouriteGenres')

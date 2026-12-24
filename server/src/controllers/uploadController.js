@@ -79,7 +79,14 @@ export const getUpload = (storage) => async (req, res) => {
   if (asset.upload?.status !== 'uploading') return res.json({ asset, upload: null })
   let parts = []
   if (asset.upload.mode === 'multipart') {
-    parts = await storage.listParts(asset.storage.accountId, { key: asset.storage.objectKey, uploadId: asset.upload.uploadId })
+    const { accountId } = asset.storage
+    const key = asset.storage.objectKey
+    const head = await storage.head(accountId, { key })
+    // Already assembled (see completeUpload): report every part as present so that resuming goes straight to
+    // "complete" instead of asking S3 about a session that no longer exists.
+    parts = head?.size === asset.fileSize
+      ? Array.from({ length: asset.upload.partCount }, (_, i) => ({ partNumber: i + 1, size: i + 1 < asset.upload.partCount ? asset.upload.partSize : asset.fileSize - asset.upload.partSize * i }))
+      : await storage.listParts(accountId, { key, uploadId: asset.upload.uploadId })
   }
   res.json({ asset, upload: { ...planOf(asset), parts: parts.map(({ partNumber, size }) => ({ partNumber, size })) } })
 }
@@ -116,7 +123,11 @@ export const completeUpload = (storage) => async (req, res) => {
     return sendFailure(res, status, message)
   }
 
-  if (asset.upload.mode === 'multipart') {
+  // The object may already be there: an earlier "complete" assembled it and then failed before saving. S3 has
+  // forgotten the upload session by then, so look for the file before asking about parts.
+  let head = await storage.head(id, { key })
+
+  if (!head && asset.upload.mode === 'multipart') {
     const parts = await storage.listParts(id, { key, uploadId: asset.upload.uploadId })
     const have = new Set(parts.map((p) => p.partNumber))
     const missing = Array.from({ length: asset.upload.partCount }, (_, i) => i + 1).filter((n) => !have.has(n))
@@ -127,7 +138,7 @@ export const completeUpload = (storage) => async (req, res) => {
     await storage.completeMultipart(id, { key, uploadId: asset.upload.uploadId, parts })
   }
 
-  const head = await storage.head(id, { key })
+  head ??= await storage.head(id, { key })
   if (!head) throw new HttpError(409, 'The file has not arrived in storage yet.')
   if (head.size !== asset.fileSize) {
     return fail(422, `The stored file is ${head.size} bytes but ${asset.fileSize} were expected. The upload was discarded; please upload again.`)

@@ -41,7 +41,7 @@ else console.warn('⚠ No S3 storage account is configured (S3_ACCOUNT1_*). Vide
 if (config.auth.jwtSecretIsEphemeral) console.warn('⚠ JWT_SECRET is not set: using a random secret, so every restart signs everyone out. Set JWT_SECRET in server/.env.')
 
 const server = createApp(config).listen(config.port, () => {
-  console.log(`CineVerse API listening on http://localhost:${config.port}`)
+  console.log(`Cinevo-X API listening on http://localhost:${config.port}`)
 })
 
 attachPartySocket(server, config)
