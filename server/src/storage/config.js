@@ -11,7 +11,7 @@ export const STRATEGIES = ['default', 'least-used']
 export const PLAYBACK_DELIVERIES = ['auto', 'signed', 'proxy']
 
 const BUCKET_NAME = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/
-const REGION = /^[a-z]{2}(-[a-z]+)+-\d$/
+const REGION = /^[a-z]{2}(-[a-z]+)+-\d+$/ // Backblaze uses e.g. us-west-004
 const CF_DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i
 
 const clampInt = (value, fallback, { min, max }) => {

@@ -12,7 +12,8 @@
     "test": "node --test \"test/**/*.test.js\"",
     "seed:categories": "node src/scripts/seedCategories.js",
     "seed:admin": "node src/scripts/seedAdmin.js",
-    "s3:check": "node src/scripts/checkStorage.js"
+    "s3:check": "node src/scripts/checkStorage.js",
+    "s3:cors": "node src/scripts/setCors.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1193.0",

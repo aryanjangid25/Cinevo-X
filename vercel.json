@@ -9,7 +9,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://image.tmdb.org; font-src 'self' data:; media-src 'self' blob: https://*.amazonaws.com https://*.cloudfront.net https://cineverse-api-0ys0.onrender.com; connect-src 'self' https://cineverse-api-0ys0.onrender.com https://*.amazonaws.com https://*.cloudfront.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://image.tmdb.org; font-src 'self' data:; media-src 'self' blob: https://*.amazonaws.com https://*.cloudfront.net https://*.backblazeb2.com https://cineverse-api-0ys0.onrender.com; connect-src 'self' https://cineverse-api-0ys0.onrender.com https://*.amazonaws.com https://*.cloudfront.net https://*.backblazeb2.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" },
