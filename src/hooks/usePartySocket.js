@@ -21,7 +21,7 @@ export default function usePartySocket(roomId, enabled, { onChange, onRemoved })
 
   useEffect(() => {
     if (!enabled) return undefined
-    const s = io(import.meta.env.VITE_API_URL || window.location.origin, { path: '/api/socket.io', withCredentials: true })
+    const s = io(import.meta.env.VITE_API_URL || window.location.origin, { path: '/api/socket.io', addTrailingSlash: false, withCredentials: true })
     const timers = new Set()
     const later = (fn, ms) => {
       const t = setTimeout(() => { timers.delete(t); fn() }, ms)

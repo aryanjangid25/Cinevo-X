@@ -28,6 +28,8 @@ const view = (room, duration) => {
 export function attachPartySocket(httpServer, config) {
   // Under /api so the existing Vercel rewrite and Vite proxy carry it, with the same cookie.
   const io = new Server(httpServer, {
+    // Vercel's rewrite drops the trailing slash from /api/socket.io/, so answer with and without it.
+    addTrailingSlash: false,
     path: '/api/socket.io', maxHttpBufferSize: 4000, // room for a 500-character chat message in any script
     allowRequest: (req, done) => done(null, !req.headers.origin || config.clientOrigins.includes(req.headers.origin)),
   })
