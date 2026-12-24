@@ -69,9 +69,9 @@ export function runFfprobe(url, { contentType, ffprobePath, timeoutMs = 60_000, 
       if (err.code === 'ENOENT') done(reject, new HttpError(503, 'ffprobe is not installed on the server, so videos cannot be verified. Run "npm install" in server/ or set FFPROBE_PATH.'))
       else done(reject, err)
     })
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       if (code !== 0) {
-        const reason = stderr.split('\n').map((l) => l.trim()).find(Boolean) || `ffprobe exited with code ${code}`
+        const reason = stderr.split('\n').map((l) => l.trim()).find(Boolean) || (signal ? `ffprobe was stopped by the system (${signal}) before it finished.` : `ffprobe exited with code ${code}`)
         return done(reject, new ProbeError(reason, { code: /timed out/i.test(reason) ? 'timeout' : 'unreadable' }))
       }
       try { done(resolve, JSON.parse(stdout)) } catch { done(reject, new ProbeError('ffprobe returned an unreadable report.')) }
