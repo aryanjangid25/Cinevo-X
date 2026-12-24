@@ -7,7 +7,7 @@ const MB = 1024 ** 2
 // A stand-in for File that does not allocate gigabytes: slice() just reports the part's size.
 const fileOf = (size, name = 'film.mp4') => ({ name, size, slice: (a, b) => ({ size: Math.min(b, size) - a }) })
 
-// A fake CineVerse API + S3 that records what the uploader does.
+// A fake Cinevo-X API + S3 that records what the uploader does.
 function fakeBackend({ partCount, partSize, mode = 'multipart', existing = [], size, urlTtlMs = 900_000 }) {
   const calls = []
   let clock = 0

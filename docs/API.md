@@ -1,4 +1,4 @@
-# CineVerse API reference (Phase 7)
+# Cinevo-X API reference (Phase 7)
 
 Base URL: `http://localhost:5000` locally, your Render URL in production. All bodies are JSON.
 
@@ -41,7 +41,7 @@ whose `Origin` header is not in `CLIENT_ORIGIN` are refused with 403 (CSRF defen
 `/api/movies/...` - see the main README. Works without MongoDB.
 
 ## Catalogue movies - `/api/catalog/movies`
-Movies stored in CineVerse's own database (the ones you can attach videos to).
+Movies stored in Cinevo-X's own database (the ones you can attach videos to).
 
 | | Auth | Description |
 | --- | --- | --- |

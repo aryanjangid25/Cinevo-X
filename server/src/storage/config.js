@@ -39,8 +39,8 @@ function readAccount(id, index, env) {
     if (!secretAccessKey) problems.push(`${p}SECRET_ACCESS_KEY is missing`)
   }
 
-  // Soft limit that CineVerse enforces itself. AWS free allowances differ by account age and plan, so the
-  // default is deliberately small; 0 means "no CineVerse-side limit" (AWS billing still applies).
+  // Soft limit that Cinevo-X enforces itself. AWS free allowances differ by account age and plan, so the
+  // default is deliberately small; 0 means "no Cinevo-X-side limit" (AWS billing still applies).
   const limitGb = get('STORAGE_LIMIT_GB') === '' ? 5 : Number(get('STORAGE_LIMIT_GB'))
   if (!Number.isFinite(limitGb) || limitGb < 0) problems.push(`${p}STORAGE_LIMIT_GB must be a number of GB (0 = no limit)`)
 

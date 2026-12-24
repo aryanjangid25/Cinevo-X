@@ -43,6 +43,10 @@ export const session = (req, res) => res.json({ user: req.user ?? null })
 // The token is created and e-mailed after the response is sent.
 export const forgotPassword = ({ config, mailer }) => (req, res) => {
   const { email } = bodyOf(req)
+  // Same answer for every address, so this reveals nothing about who has an account.
+  if (config.isProduction && mailer.configured === false) {
+    throw new HttpError(503, 'Password reset by e-mail is not set up on this site yet. Please contact the site owner.')
+  }
   res.json({ message: 'If an account exists for that email, a reset link is on its way.' })
   void (async () => {
     const user = await User.findOne({ email, status: 'active' })

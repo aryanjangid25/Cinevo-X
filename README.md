@@ -3,7 +3,7 @@
 A full-stack movie streaming platform: browse real TMDB data, keep a personal list, and stream videos that an
 admin has uploaded to private AWS S3 storage and verified.
 
-**Live site:** _add your Vercel URL_ · **API health:** _add your Render URL_ `/api/health`
+**Live site:** https://cinevo-x.vercel.app · **API health:** https://cineverse-api-0ys0.onrender.com/api/health
 
 ## Screenshots
 _Add images from the deployed site to `docs/screenshots/` and link them here (home, movie details, player, admin dashboard)._
