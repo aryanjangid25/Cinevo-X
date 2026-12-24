@@ -9,7 +9,7 @@ import useDebouncedValue from '../../hooks/useDebouncedValue'
 import { api, ApiError } from '../../lib/api'
 import { field } from './styles'
 
-// Adds a real TMDB movie to the CineVerse catalogue. A movie that is already there is left alone: re-importing would
+// Adds a real TMDB movie to the Cinevo-X catalogue. A movie that is already there is left alone: re-importing would
 // overwrite the admin's own edits (poster, genres, title...), so we check first.
 export default function ImportMovie({ onImported }) {
   const { notify } = useToast()

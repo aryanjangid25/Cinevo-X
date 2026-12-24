@@ -39,7 +39,7 @@ function GenreRow({ row }) {
 // Signed-in only. `version` changes when the person's list, history or favourite genres do.
 export default function TrendingInGenres({ version, enabled }) {
   const [refresh, setRefresh] = useState(0)
-  const { data, error, loading, retry } = useApi(PATH, undefined, { enabled, version: `${version}:${refresh}` })
+  const { data, error, loading, refreshing, retry } = useApi(PATH, undefined, { enabled, version: `${version}:${refresh}` })
   const title = 'Trending in Your Favourite Genres'
 
   if (loading) return <MovieCarousel title={title} loading />
@@ -50,7 +50,7 @@ export default function TrendingInGenres({ version, enabled }) {
       <div className="container-page flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-lg font-bold sm:text-2xl">{title}</h2>
-          <p className="text-sm text-muted">{data.personalized ? 'This week’s trending and recent popular films in the genres you enjoy.' : 'Popular genres this week. Choose favourites to make this yours.'}</p>
+          <p className="text-sm text-muted" aria-live="polite">{refreshing ? 'Updating your genre rows…' : data.personalized ? 'This week’s trending and recent popular films in the genres you enjoy.' : 'Popular genres this week. Choose favourites to make this yours.'}</p>
         </div>
         <Button variant="ghost" size="sm" onClick={() => setRefresh((n) => n + 1)}><RotateCw size={15} aria-hidden="true" /> Refresh</Button>
       </div>

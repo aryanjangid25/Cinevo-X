@@ -4,7 +4,7 @@ import Button from '../ui/Button'
 import { useAuth } from '../../context/AuthContext'
 import { useMyList } from '../../context/MyListContext'
 
-export default function ListButton({ movie, compact = false, size = 'md' }) {
+export default function ListButton({ movie, compact = false, short = false, size = 'md' }) {
   const { user } = useAuth()
   const { has, toggle } = useMyList()
   const navigate = useNavigate()
@@ -27,6 +27,14 @@ export default function ListButton({ movie, compact = false, size = 'md' }) {
         className={`grid size-9 place-items-center rounded-full backdrop-blur transition hover:scale-110 ${saved ? 'bg-amber text-ink' : 'bg-black/60 text-white'}`}>
         <Icon size={18} />
       </button>
+    )
+  }
+  if (short) {
+    return (
+      <Button variant="secondary" size="sm" onClick={onClick} aria-pressed={user ? saved : undefined} className="w-full"
+        aria-label={`${saved ? 'Saved in Watchlist' : 'Add to Watchlist'}: ${movie.title}`}>
+        <Icon size={16} /> {saved ? 'Saved' : 'Watchlist'}
+      </Button>
     )
   }
   return (

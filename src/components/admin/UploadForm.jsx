@@ -11,7 +11,7 @@ import { runUpload, UploadError, xhrPutPart } from '../../lib/uploader'
 const ACCEPT = '.mp4,.m4v,.webm,.mov,.mkv,video/mp4,video/webm,video/quicktime,video/x-matroska'
 const field = 'h-11 w-full rounded-xl border border-line bg-raised px-4 text-sm outline-none transition focus:border-amber'
 
-// Pick a movie from TMDB. Choosing one adds it to the CineVerse catalogue (or refreshes it) so a video can be attached.
+// Pick a movie from TMDB. Choosing one adds it to the Cinevo-X catalogue (or refreshes it) so a video can be attached.
 function MoviePicker({ value, onChange, disabled }) {
   const [text, setText] = useState('')
   const q = useDebouncedValue(text.trim(), 400)

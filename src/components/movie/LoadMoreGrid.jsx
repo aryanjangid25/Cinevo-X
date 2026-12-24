@@ -6,7 +6,7 @@ import useInfiniteMovies from '../../hooks/useInfiniteMovies'
 import { GRID_CLASS } from '../../lib/movies'
 
 // A paginated grid with an explicit "Load more" button, plus loading, empty and error states.
-export default function LoadMoreGrid({ path, params, errorTitle, emptyText }) {
+export default function LoadMoreGrid({ path, params, errorTitle, emptyText, watchButton }) {
   const { items, initialLoading, loadingMore, error, hasMore, loadMore, retry } = useInfiniteMovies(path, params)
 
   if (initialLoading) return <MovieGridSkeleton />
@@ -15,7 +15,7 @@ export default function LoadMoreGrid({ path, params, errorTitle, emptyText }) {
   return (
     <>
       <div className={GRID_CLASS}>
-        {items.map((m) => <MovieCard key={m.id} movie={m} />)}
+        {items.map((m) => <MovieCard key={m.id} movie={m} watchButton={watchButton} />)}
         {loadingMore && Array.from({ length: 6 }, (_, i) => <MovieCardSkeleton key={`s${i}`} />)}
       </div>
       <div className="mt-8 flex flex-col items-center gap-3 text-center" aria-live="polite">
