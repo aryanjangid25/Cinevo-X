@@ -67,6 +67,7 @@ describe('watch party reliability', { skip: URI ? false : 'TEST_MONGODB_URI is n
     const path = `/rooms/${r.id}`
     assert.equal((await api(ivan, 'GET', path)).body.participants[0].isHost, true, 'still the host inside the grace period')
     await sleep(Math.max(GRACE, GRACE - process.uptime() * 1000) + 300)
+    await api(ivan, 'GET', path) // seen first, so which member takes over does not depend on request timing
     await Promise.all([api(ivan, 'GET', path), api(jaya, 'GET', path), api(ivan, 'GET', path)])
     const view = (await api(ivan, 'GET', path)).body
     assert.equal(view.isHost, true)

@@ -22,7 +22,7 @@ export default function Footer() {
     <footer className="mt-16 border-t border-line bg-surface/50">
       <div className="container-page grid gap-8 py-10 sm:grid-cols-[2fr_1fr_1fr]">
         <div>
-          <Logo />
+          <Logo full />
           <p className="mt-3 max-w-sm text-sm text-muted">Your universe of stories.</p>
           <TmdbAttribution />
         </div>

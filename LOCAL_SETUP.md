@@ -1,4 +1,4 @@
-# CineVerse: run everything on localhost
+# Cinevo-X: run everything on localhost
 
 Needs Node 20.19+ (or 22.12+). No Vercel or Render needed.
 

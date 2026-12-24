@@ -1,4 +1,4 @@
-// Thin client for the CineVerse backend. The browser never talks to TMDB for data and
+// Thin client for the Cinevo-X backend. The browser never talks to TMDB for data and
 // never sees TMDB credentials - everything goes through /api on our own server.
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
@@ -44,6 +44,7 @@ export async function api(path, { signal, method = 'GET', body, keepalive = fals
   try { payload = await response.json() } catch { /* empty (204) or non-JSON error page */ }
 
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/auth/')) onUnauthorized?.()
     const details = Array.isArray(payload?.error?.details) ? payload.error.details : []
     const fieldErrors = Object.fromEntries(details.filter((d) => d?.field).map((d) => [d.field, d.message]))
     throw new ApiError(payload?.error?.message ?? 'Something went wrong. Please try again.', response.status, fieldErrors)
@@ -52,6 +53,10 @@ export async function api(path, { signal, method = 'GET', body, keepalive = fals
   if (payload === null) throw new ApiError('The server sent an unreadable response.', response.status)
   return payload
 }
+
+// Called when the server refuses a request as signed out, so the UI can check the session again.
+let onUnauthorized = null
+export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn }
 
 export const isAbort = (err) => err?.name === 'AbortError'
 
@@ -66,6 +71,7 @@ export async function apiText(path, { signal } = {}) {
     if (err.name === 'AbortError') throw err
     throw new ApiError('We could not reach the server.')
   }
+  if (response.status === 401) onUnauthorized?.()
   if (!response.ok) throw new ApiError('Could not load that file.', response.status)
   return response.text()
 }

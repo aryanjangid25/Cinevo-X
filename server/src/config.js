@@ -97,7 +97,7 @@ export function loadConfig(env = process.env) {
       secure: env.SMTP_SECURE === 'true',
       user: env.SMTP_USER || '',
       pass: env.SMTP_PASS || '',
-      from: env.MAIL_FROM || 'CineVerse <no-reply@cineverse.local>',
+      from: env.MAIL_FROM || 'Cinevo-X <no-reply@cineverse.local>',
     },
   }
 }

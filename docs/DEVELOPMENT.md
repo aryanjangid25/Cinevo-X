@@ -1,4 +1,4 @@
-# CineVerse development notes (phases 1-9)
+# Cinevo-X development notes (phases 1-9)
 
 Detailed notes per phase. Overview and setup: [README](../README.md). Deployment: [DEPLOYMENT.md](DEPLOYMENT.md), which replaces the Vercel + Render note below.
 
@@ -108,7 +108,7 @@ Everything here is stored in MongoDB per account; reference in [docs/API.md](API
 - **Made For You** (Home, signed in): 20 films ranked from your favourite genres, list, history and ratings, each with a short reason, plus up to two
   "Because you ..." rows. Choose genres from the home row or Account > Edit profile. New accounts see this week's trending films until there is something to go on.
   It reloads when you change My List, Continue watching or your genres.
-- **Reviews** (movie details page): 1-5 star rating with optional text, average from CineVerse members, edit and delete your own review (with confirmation),
+- **Reviews** (movie details page): 1-5 star rating with optional text, average from Cinevo-X members, edit and delete your own review (with confirmation),
   "show more". Only signed-in members can write; only the author can edit; admins can delete for moderation. Review text is shown as plain text.
 - **Search & filters** (`/search`): title search with debounce plus **genre**, **release year** and **sort** (best match, most popular, highest rated, newest).
   Filters work with or without text and live in the URL, so a filtered search can be shared. Note: TMDB can't text-search *and* filter by genre/re-sort,
@@ -121,7 +121,7 @@ Admin only. Setup (buckets, CORS, IAM, billing alerts): **[docs/AWS_SETUP.md](AW
   `VideoAsset` record (status *uploading*) and returns short-lived signed URLs; the browser sends the file **directly to S3** (small files in one request,
   large ones in parallel parts), then the API completes it and checks the stored size. Video bytes never touch MongoDB or the Node server.
 - **Two AWS accounts**: Account 1 is required for uploads; Account 2 is optional. Missing, half-configured or disabled accounts are skipped, so the app always works on Account 1.
-  Selection is per upload or automatic (`default` or `least-used`). Each account has its own bucket, region, credentials and soft storage limit (default 5 GB, enforced by CineVerse, counting uploads in progress).
+  Selection is per upload or automatic (`default` or `least-used`). Each account has its own bucket, region, credentials and soft storage limit (default 5 GB, enforced by Cinevo-X, counting uploads in progress).
 - **Progress, cancel, recovery**: live progress with speed and time left; cancel aborts the S3 upload and removes partial data; failed parts retry automatically; an interrupted upload can be **resumed** (choose the same file again) or discarded from *Unfinished uploads*.
 - **Storage monitoring**: per-account usage, file count, reserved bytes and alerts (warning at `STORAGE_ALERT_PERCENT`, critical at 95%, full at 100%); *Test connection* checks listing, multipart, signing and Block Public Access; `?live=true` measures the real bucket.
 - **Logs and deletion**: every start, success, failure, cancellation and delete is written to the upload log. Deleting a video removes the S3 object first, then the record.
@@ -211,7 +211,7 @@ Backend: `GET /api/admin/overview`, `GET /api/admin/analytics`, `GET /api/admin/
 - See *Phase 7 status and known issues* above for what was and was not tested.
 - The full admin dashboard is **Phase 8**; the upload/verify/publish page is a working stand-in.
 - Browsers cannot remember a chosen file, so resuming an interrupted upload after closing the tab needs the same file selected again.
-- Usage figures come from CineVerse's records (`?live=true` compares with the bucket, capped at 20,000 objects). CineVerse limits are not AWS billing: set budget alerts in each AWS account.
+- Usage figures come from Cinevo-X's records (`?live=true` compares with the bucket, capped at 20,000 objects). Cinevo-X limits are not AWS billing: set budget alerts in each AWS account.
 
 ## Phase 7 status and known issues
 **Requirements:** the Currently available section (all four gates, card fields), the player (play/pause, volume, fullscreen, progress bar, seek, speed, resume, continue watching,

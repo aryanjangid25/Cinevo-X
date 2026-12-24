@@ -7,7 +7,7 @@ import { formatBytes } from '../../lib/format'
 
 const STATUS_TEXT = { ready: 'Connected', not_configured: 'Not configured', misconfigured: 'Needs attention', disabled: 'Disabled' }
 const LEVEL = {
-  none: { bar: 'bg-amber', text: 'No CineVerse limit set' },
+  none: { bar: 'bg-amber', text: 'No Cinevo-X limit set' },
   ok: { bar: 'bg-amber', text: '' },
   warning: { bar: 'bg-ember', text: 'Getting full' },
   critical: { bar: 'bg-red-500', text: 'Almost full' },
@@ -87,13 +87,13 @@ export default function StorageOverview({ storage }) {
       {!data.configured && (
         <p role="alert" className="mb-4 flex items-start gap-2 rounded-2xl border border-ember/40 bg-ember/10 p-4 text-sm">
           <CircleAlert size={18} className="mt-0.5 shrink-0 text-ember" />
-          <span>No S3 account is configured on the server, so uploads are switched off. Add the <code>S3_ACCOUNT1_*</code> settings (see docs/AWS_SETUP.md); the rest of CineVerse keeps working.</span>
+          <span>No S3 account is configured on the server, so uploads are switched off. Add the <code>S3_ACCOUNT1_*</code> settings (see docs/AWS_SETUP.md); the rest of Cinevo-X keeps working.</span>
         </p>
       )}
       <div className="grid gap-4 md:grid-cols-2">
         {data.accounts.map((a) => <AccountCard key={a.id} account={a} />)}
       </div>
-      <p className="mt-3 flex items-center gap-2 text-sm text-muted"><Database size={16} /> Total tracked: <strong className="text-cream">{formatBytes(data.totalBytes)}</strong>. Limits are CineVerse&apos;s own safety limits, not AWS&apos;s: set a billing alert in AWS too.</p>
+      <p className="mt-3 flex items-center gap-2 text-sm text-muted"><Database size={16} /> Total tracked: <strong className="text-cream">{formatBytes(data.totalBytes)}</strong>. Limits are Cinevo-X&apos;s own safety limits, not AWS&apos;s: set a billing alert in AWS too.</p>
     </div>
   )
 }

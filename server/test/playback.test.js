@@ -402,6 +402,10 @@ describe('Phase 7: verification, availability, playback', { skip }, () => {
       assert.equal((await api('POST', `/api/playback/${live.tmdbId}/play`, { as: alice })).status, 204)
       assert.equal((await api('POST', `/api/playback/${live.tmdbId}/play`, { as: bob })).status, 204)
       assert.equal((await Movie.findById(live.movie.id)).playCount, 2)
+      // Repeating the call is accepted but not counted again.
+      const before = (await Movie.findById(live.movie.id)).playCount
+      assert.equal((await api('POST', `/api/playback/${live.tmdbId}/play`, { as: alice })).status, 204)
+      assert.equal((await Movie.findById(live.movie.id)).playCount, before)
       assert.equal((await api('POST', `/api/playback/${live.tmdbId}/play`)).status, 401)
       assert.equal((await api('POST', `/api/playback/55555/play`, { as: alice })).status, 404)
     })

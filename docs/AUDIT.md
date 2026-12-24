@@ -1,4 +1,6 @@
-# CineVerse Phase 9 audit: testing, optimisation, security
+# Cinevo-X Phase 9 audit: testing, optimisation, security
+
+> The test counts below are from the Phase 9 audit. As of 2026-12-24 `npm test` runs 661 server tests (with `TEST_MONGODB_URI`; fewer without it, as database suites are skipped) and 49 client tests.
 
 Everything below says whether it was **run** or **not run**. Nothing is marked passed without a run.
 

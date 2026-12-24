@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './intro.css'
 
-const LOGO = '/cinevo-x-logo.jpg' // your file, unchanged. Also preloaded in index.html.
-
 // Milliseconds. The exit times must match the transition durations in intro.css.
-const HOLD = 900
-const EXIT = 650
+const HOLD = 1800 // the 1.5s animation, then a short look at the finished logo
+const EXIT = 400
 const REDUCED_HOLD = 500
 const REDUCED_EXIT = 250
-const LOAD_LIMIT = 2000 // never keep the site waiting for a slow or missing logo
+const LOAD_LIMIT = 1000 // never keep the site waiting for the font
 
 // Read once, when the page loads. A direct load of a player page skips the intro,
 // so a film never starts playing behind it.
@@ -19,20 +17,17 @@ export default function Intro() {
   const [phase, setPhase] = useState(() => (played || skipOnThisLoad ? 'done' : 'loading')) // loading > play > leave > done
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const overlay = useRef(null)
-  const logo = useRef(null)
   const leave = useCallback(() => setPhase((p) => (p === 'done' ? p : 'leave')), [])
 
-  // Start the sequence only when the logo is decoded, so it never pops in half-loaded.
+  // Start once the lettering font is ready, so it doesn't swap mid-animation.
   useEffect(() => {
     if (phase !== 'loading') return
     let cancelled = false
-    const limit = setTimeout(leave, LOAD_LIMIT)
-    logo.current.decode().then(
-      () => { if (!cancelled) setPhase((p) => (p === 'loading' ? 'play' : p)) },
-      () => { if (!cancelled) leave() },
-    )
+    const start = () => { if (!cancelled) setPhase((p) => (p === 'loading' ? 'play' : p)) }
+    const limit = setTimeout(start, LOAD_LIMIT)
+    document.fonts.load("67px 'Cinevo Intro'").then(start, start)
     return () => { cancelled = true; clearTimeout(limit) }
-  }, [phase, leave])
+  }, [phase])
 
   // Timers rather than animationend events, so it also finishes when animations are switched off.
   useEffect(() => {
@@ -66,28 +61,53 @@ export default function Intro() {
 
   return (
     <div ref={overlay} className="intro" data-phase={phase} onClick={leave} aria-hidden="true">
-      {/* Alpha follows brightness (R + G + B), so the dark background drops out. */}
-      <svg width="0" height="0" focusable="false">
-        <filter id="intro-glow" x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB">
-          <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.2 1.2 1.2 0 -0.65" />
-          <feGaussianBlur stdDeviation="16" />
-        </filter>
-        <filter id="intro-shine" colorInterpolationFilters="sRGB">
-          <feColorMatrix values="1.3 0 0 0 0.2  0 1.3 0 0 0.2  0 0 1.3 0 0.2  1.2 1.2 1.2 0 -0.65" />
-        </filter>
+      <div className="intro-glow" />
+      <svg viewBox="-3 0 636 636" focusable="false">
+       <defs>
+        <linearGradient id="cx-silver" x1="0" y1="0" x2="1" y2="1">
+         <stop offset="0" stopColor="#fff"/><stop offset=".45" stopColor="#d8d9dc"/><stop offset="1" stopColor="#85878c"/>
+        </linearGradient>
+        <linearGradient id="cx-shine">
+         <stop offset="0" stopColor="#fff" stopOpacity="0"/><stop offset=".5" stopColor="#fff" stopOpacity=".9"/><stop offset="1" stopColor="#fff" stopOpacity="0"/>
+        </linearGradient>
+        <clipPath id="cx-topclip"><rect x="150" y="120" width="330" height="32" rx="4"/></clipPath>
+        <clipPath id="cx-lowclip"><rect x="150" y="164" width="330" height="31" rx="4"/></clipPath>
+        <clipPath id="cx-logo">
+         <rect x="150" y="120" width="330" height="32"/><rect x="150" y="164" width="330" height="31"/>
+         <path d="M158 202H472V346Q472 364 454 364H176Q158 364 158 346Z"/>
+         <text x="106" y="465" fontSize="67" textLength="420" lengthAdjust="spacingAndGlyphs" fontFamily="'Cinevo Intro', 'Arial Black', sans-serif">CINEVO-X</text>
+         <text x="121" y="516" fontSize="34" textLength="393" fontFamily="'Cinevo Intro', 'Arial Black', sans-serif">SINCE 2020</text>
+         <text x="315" y="556" fontSize="21" textAnchor="middle" letterSpacing="4" fontFamily="'Cinevo Intro', 'Arial Black', sans-serif">Founder: Arsney</text>
+        </clipPath>
+       </defs>
+     
+       <g className="cx-clap">
+        <rect x="150" y="164" width="330" height="31" rx="4" fill="url(#cx-silver)"/>
+        <path clipPath="url(#cx-lowclip)" fill="#050505" d="M229 164h24l-26 31h-24ZM277 164h24l-26 31h-24ZM325 164h24l-26 31h-24ZM373 164h24l-26 31h-24ZM421 164h24l-26 31h-24Z"/>
+        <g className="cx-arm">
+         <rect x="150" y="120" width="330" height="32" rx="4" fill="url(#cx-silver)"/>
+         <path clipPath="url(#cx-topclip)" fill="#050505" d="M185 120h24l28 32h-24ZM234 120h24l28 32h-24ZM283 120h24l28 32h-24ZM332 120h24l28 32h-24ZM381 120h24l28 32h-24ZM430 120h24l28 32h-24Z"/>
+        </g>
+        <path d="M150 135H184L216 154V181H150Z" fill="url(#cx-silver)" stroke="#000" strokeWidth="3"/>
+        <g fill="#111"><circle cx="160" cy="144" r="4"/><circle cx="160" cy="171" r="4"/><circle cx="201" cy="171" r="4"/></g>
+       </g>
+     
+       <path className="cx-face" fill="url(#cx-silver)" d="M158 202H472V346Q472 364 454 364H176Q158 364 158 346Z"/>
+       <path className="cx-outline cx-draw" pathLength="1" fill="none" stroke="#fff" strokeWidth="2.5" d="M158 202H472V346Q472 364 454 364H176Q158 364 158 346Z"/>
+       <g stroke="#0a0a0a" strokeWidth="6" fill="none">
+        <path className="cx-line cx-draw" pathLength="1" d="M166 238H464"/>
+        <path className="cx-line cx-draw" pathLength="1" d="M166 289H464"/>
+        <path className="cx-line cx-draw" pathLength="1" d="M166 338H464"/>
+        <path className="cx-line cx-draw" pathLength="1" d="M260 238V289"/>
+        <path className="cx-line cx-draw" pathLength="1" d="M383 238V289"/>
+       </g>
+     
+       <text className="cx-name" x="106" y="465" fontSize="67" textLength="420" lengthAdjust="spacingAndGlyphs" fill="#fff">CINEVO-X</text>
+       <text className="cx-since" x="121" y="516" fontSize="34" textLength="393" lengthAdjust="spacing" fill="#b9bbc0">SINCE 2020</text>
+       <text className="cx-founder" x="315" y="556" fontSize="21" textAnchor="middle" letterSpacing="4" fill="#a4a6ab">Founder: Arsney</text>
+     
+       <g clipPath="url(#cx-logo)"><rect className="cx-sweep" x="-40" y="90" width="110" height="450" fill="url(#cx-shine)"/></g>
       </svg>
-      <div className="intro-light intro-light-cyan" />
-      <div className="intro-light intro-light-purple" />
-      <div className="intro-light intro-light-pink" />
-      <div className="intro-pool" />
-      <div className="intro-stage">
-        <div className="intro-logo">
-          <img ref={logo} className="intro-art" src={LOGO} alt="" width="900" height="900" fetchPriority="high" draggable="false" />
-          {/* Light effects are separate layers over the same file; the logo itself is never filtered. */}
-          {!reduced && <img className="intro-bloom" src={LOGO} alt="" draggable="false" />}
-          {!reduced && <img className="intro-sweep" src={LOGO} alt="" draggable="false" />}
-        </div>
-      </div>
     </div>
   )
 }

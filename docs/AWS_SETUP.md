@@ -1,6 +1,6 @@
-# AWS S3 setup for CineVerse video storage
+# AWS S3 setup for Cinevo-X video storage
 
-CineVerse stores video files in **private** S3 buckets. MongoDB only holds metadata. The browser uploads straight to S3
+Cinevo-X stores video files in **private** S3 buckets. MongoDB only holds metadata. The browser uploads straight to S3
 with short-lived signed URLs from the API, so video bytes never pass through (or are stored on) the Node server.
 
 You need one AWS account (Account 1). A second, independent account (Account 2) is optional; if it is missing or
@@ -9,7 +9,7 @@ misconfigured the app simply uses Account 1.
 > **Rights and cost.** Only upload videos you are allowed to host and stream. Each AWS account has its own free allowance
 > or credits, which depend on when and how the account was created, so check your own account's *Billing > Free tier* page.
 > Two accounts do **not** mean unlimited free storage, and data transfer out (streaming) is billed separately.
-> CineVerse therefore enforces its own soft limit per account (default 5 GB) and you should also set an AWS budget alert (step 6).
+> Cinevo-X therefore enforces its own soft limit per account (default 5 GB) and you should also set an AWS budget alert (step 6).
 
 Do the following **once per account** (replace names with your own).
 
@@ -28,7 +28,7 @@ Only `PUT` is needed. Part ETags do not have to be exposed because the server as
 
     aws s3api put-bucket-lifecycle-configuration --bucket YOUR-BUCKET --lifecycle-configuration file://docs/aws/bucket-lifecycle.json
 
-Unfinished multipart uploads keep their parts (and bill for them) until aborted. CineVerse aborts them when you cancel or
+Unfinished multipart uploads keep their parts (and bill for them) until aborted. Cinevo-X aborts them when you cancel or
 discard, and this rule is the safety net for tabs closed mid-upload.
 
 ## 4. Create a least-privilege IAM user
