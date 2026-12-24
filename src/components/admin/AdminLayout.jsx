@@ -4,6 +4,7 @@ import { ArrowLeft, ChartColumn, Clapperboard, HardDrive, LayoutDashboard, Menu,
 import Logo from '../layout/Logo'
 import UserMenu from '../layout/UserMenu'
 import TmdbAttribution from '../layout/TmdbAttribution'
+import ApiCacheContext from '../../context/ApiCacheContext'
 
 const groups = [
   ['Dashboard', [['/admin', 'Overview', LayoutDashboard], ['/admin/analytics', 'Analytics', ChartColumn]]],
@@ -37,6 +38,7 @@ function Sidebar({ onNavigate }) {
 export default function AdminLayout() {
   const [open, setOpen] = useState(false)
   const drawer = useRef(null)
+  const [cache] = useState(() => new Map())
   const { pathname } = useLocation()
   const current = groups.flatMap(([, items]) => items).find(([to]) => to === pathname.replace(/\/$/, ''))
 
@@ -66,7 +68,9 @@ export default function AdminLayout() {
         <UserMenu />
       </header>
       <main id="content" className="mx-auto w-full min-w-0 max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-surface" role="status" aria-label="Loading" />}><Outlet /></Suspense>
+        <ApiCacheContext.Provider value={cache}>
+          <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-surface" role="status" aria-label="Loading" />}><Outlet /></Suspense>
+        </ApiCacheContext.Provider>
       </main>
       <ScrollRestoration />
     </div>
