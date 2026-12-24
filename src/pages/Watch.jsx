@@ -2,6 +2,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, LoaderCircle, PlayCircle } from 'lucide-react'
 import VideoPlayer from '../components/player/VideoPlayer'
 import AvailableCard from '../components/movie/AvailableCard'
+import MovieCredit from '../components/movie/MovieCredit'
 import EmptyState from '../components/ui/EmptyState'
 import ErrorState from '../components/ui/ErrorState'
 import Button from '../components/ui/Button'
@@ -88,6 +89,7 @@ function WatchMovie({ movieId }) {
               {source.subtitles.length > 0 && <span>Subtitles: {source.subtitles.map((s) => s.label).join(', ')}</span>}
             </p>
             {card?.overview && <p className="mt-4 max-w-3xl leading-relaxed text-cream/85">{card.overview}</p>}
+            <MovieCredit text={card?.credit} className="mt-3" />
             <p className="mt-6 text-xs text-muted [@media(hover:none)]:hidden">
               Keyboard: Space/K play · ←/→ 5 s · J/L 10 s · ↑/↓ volume · M mute · F fullscreen · C subtitles · &lt;/&gt; speed · 0-9 jump
             </p>

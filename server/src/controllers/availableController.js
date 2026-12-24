@@ -41,6 +41,7 @@ const toCard = (movie, summary, subtitled) => ({
   quality: summary.quality, // only ever a verified quality label
   durationSeconds: summary.durationSeconds,
   hasSubtitles: subtitled,
+  credit: movie.credit || null,
 })
 
 const subtitledAssets = async (assetIds) => new Set((await Subtitle.distinct('videoAsset', { videoAsset: { $in: assetIds } })).map(String))

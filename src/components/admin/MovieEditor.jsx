@@ -23,6 +23,7 @@ export default function MovieEditor({ movie, onClose, onSaved }) {
     title: movie.title ?? '',
     tagline: movie.tagline ?? '',
     overview: movie.overview ?? '',
+    credit: movie.credit ?? '',
     releaseDate: movie.releaseDate ? String(movie.releaseDate).slice(0, 10) : '',
     runtime: movie.runtime ?? '',
     featured: Boolean(movie.featured),
@@ -43,7 +44,7 @@ export default function MovieEditor({ movie, onClose, onSaved }) {
     if (saving) return
     const title = form.title.trim()
     if (!title) { setErrors({ title: 'Title is required.' }); return }
-    const body = { title, tagline: form.tagline.trim(), overview: form.overview.trim(), genres: form.genres, featured: form.featured }
+    const body = { title, tagline: form.tagline.trim(), overview: form.overview.trim(), credit: form.credit.trim(), genres: form.genres, featured: form.featured }
     if (form.releaseDate) body.releaseDate = form.releaseDate
     if (form.runtime !== '') body.runtime = Number(form.runtime)
     if (form.posterPath) body.posterPath = form.posterPath
@@ -75,6 +76,14 @@ export default function MovieEditor({ movie, onClose, onSaved }) {
         <textarea id="m-over" value={form.overview} onChange={(e) => set('overview', e.target.value)} maxLength={5000} rows={5} aria-invalid={Boolean(errors.overview)}
           className="w-full rounded-xl border border-line bg-raised px-4 py-3 text-sm outline-none transition focus:border-amber" />
         {errors.overview && <p className="mt-1 text-sm text-ember">{errors.overview}</p>}
+      </div>
+      <div>
+        <Label htmlFor="m-credit" hint="only for licensed movies">Credit / licence</Label>
+        <textarea id="m-credit" value={form.credit} onChange={(e) => set('credit', e.target.value)} maxLength={500} rows={2} aria-invalid={Boolean(errors.credit)}
+          placeholder='"Title" by Creator, licensed under CC BY. Source: https://…'
+          className="w-full rounded-xl border border-line bg-raised px-4 py-3 text-sm outline-none transition focus:border-amber" />
+        <p className="mt-1 text-sm text-muted">Shown under the movie while it is available to watch. Leave empty to show nothing.</p>
+        {errors.credit && <p className="mt-1 text-sm text-ember">{errors.credit}</p>}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>

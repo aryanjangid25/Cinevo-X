@@ -14,6 +14,7 @@ const fields = (required) => {
     opt(body('title').isString().trim().isLength({ min: 1, max: 300 }).withMessage('Title is required (max 300 characters).')),
     body('tagline').optional().isString().trim().isLength({ max: 500 }),
     body('overview').optional().isString().trim().isLength({ max: 5000 }).withMessage('Overview must be at most 5000 characters.'),
+    body('credit').optional().isString().trim().isLength({ max: 500 }).withMessage('Credit must be at most 500 characters.'),
     body('posterPath').optional().isString().matches(TMDB_IMAGE_PATH).withMessage('Must be a TMDB image path such as /abc123.jpg'),
     body('backdropPath').optional().isString().matches(TMDB_IMAGE_PATH).withMessage('Must be a TMDB image path such as /abc123.jpg'),
     body('releaseDate').optional().isISO8601({ strict: true, strictSeparator: true }).withMessage('Use YYYY-MM-DD.'),

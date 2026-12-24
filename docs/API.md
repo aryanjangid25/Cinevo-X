@@ -49,7 +49,7 @@ Movies stored in Cinevo-X's own database (the ones you can attach videos to).
 | `GET /:id` | public | By database id. |
 | `GET /tmdb/:tmdbId` | public | By TMDB id. |
 | `POST /import` | admin | `{ tmdbId }` - create from TMDB (201) or refresh TMDB fields of an existing one (200). Never changes availability, featured or videos. |
-| `POST /` | admin | Create manually. Required: `tmdbId`, `title`. Optional: `tagline, overview, posterPath, backdropPath` (TMDB paths like `/abc.jpg`), `releaseDate` (YYYY-MM-DD; year derived), `releaseYear, runtime, genres[{tmdbId,name}], rating (0-10), voteCount, featured`. |
+| `POST /` | admin | Create manually. Required: `tmdbId`, `title`. Optional: `tagline, overview, posterPath, backdropPath` (TMDB paths like `/abc.jpg`), `releaseDate` (YYYY-MM-DD; year derived), `releaseYear, runtime, genres[{tmdbId,name}], rating (0-10), voteCount, featured, credit` (licence/attribution text, max 500). |
 | `PATCH /:id` | admin | Same fields, all optional. `tmdbId`, `availability` and `videoAssets` cannot be changed here. |
 | `PATCH /:id/availability` | admin | `{ status: "available"\|"unavailable" }`. **"available" returns 409 unless the movie has at least one verified, active video.** Records who approved and when. |
 | `DELETE /:id` | admin | 409 while the movie still has videos. |
@@ -78,7 +78,7 @@ Movies that can be watched **right now**: availability `available` with an appro
 
 | | |
 | --- | --- |
-| `GET /` | Paginated. Filters `q`, `genre` (TMDB id), `year`; `sort`: `recent` (default), `rating`, `newest`, `title`. Items: `{ id (TMDB), title, overview, posterPath, backdropPath, releaseDate, year, rating, voteCount, runtime, genres[{id,name}], available: true, quality (verified label), durationSeconds, hasSubtitles }`. Never contains storage details. Cached 30 s. |
+| `GET /` | Paginated. Filters `q`, `genre` (TMDB id), `year`; `sort`: `recent` (default), `rating`, `newest`, `title`. Items: `{ id (TMDB), title, overview, posterPath, backdropPath, releaseDate, year, rating, voteCount, runtime, genres[{id,name}], available: true, quality (verified label), durationSeconds, hasSubtitles, credit }` (`credit` is the licence line, or null). Never contains storage details. Cached 30 s. |
 | `GET /ids` | `{ ids: [tmdbId...] }`, used for the *Available* badge on cards. |
 | `GET /:tmdbId` | The same card, or `{ available: false }`. |
 
