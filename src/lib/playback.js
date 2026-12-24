@@ -59,10 +59,11 @@ export function bufferedEnd(ranges, time) {
 // What to do when the <video> reports an error. A signed link that expired shows up as a network / "not supported"
 // error in the middle of playback, indistinguishable from other failures, so the first thing to try is a fresh link.
 // MediaError codes: 1 aborted, 2 network, 3 decode, 4 source not supported.
-export function decideOnError({ code, renewals = 0 }) {
+export function decideOnError({ code, renewals = 0, mimeType }) {
   if (code === 1) return { action: 'ignore' } // the viewer or the page stopped the load on purpose
   if (code === 3) return { action: 'fail', kind: 'decode', message: 'This video could not be decoded by your browser. Try another browser or update it.' }
   if (renewals < MAX_RENEWALS) return { action: 'renew' }
+  if (code === 4 && mimeType === 'video/x-matroska') return { action: 'fail', kind: 'unsupported', message: 'Your browser could not play this MKV video. Try the latest Chrome, Edge or Firefox.' }
   if (code === 4) return { action: 'fail', kind: 'unsupported', message: 'Your browser could not play this video. Check your connection and try again.' }
   return { action: 'fail', kind: 'network', message: 'The connection to the video was lost. Check your connection and try again.' }
 }

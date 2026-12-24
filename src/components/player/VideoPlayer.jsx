@@ -144,7 +144,7 @@ export default function VideoPlayer({ movieId, title, source, onRenew, startAt =
       if (!countedPlay.current) { countedPlay.current = true; api(`/playback/${movieId}/play`, { method: 'POST' }).catch(() => {}) }
     }
     const onError = () => {
-      const decision = decideOnError({ code: v.error?.code, renewals: renewals.current })
+      const decision = decideOnError({ code: v.error?.code, renewals: renewals.current, mimeType: source.mimeType })
       if (decision.action === 'ignore') return
       if (decision.action === 'fail') { patch({ waiting: false, playing: false }); setError(decision); return }
       renewNow({ time: started.current ? v.currentTime || 0 : startAt, play: started.current ? undefined : true, counted: true }) // ignored if a renewal is already under way

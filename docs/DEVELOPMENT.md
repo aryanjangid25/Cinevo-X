@@ -138,7 +138,7 @@ The admin page `/admin/videos` has the buttons in that order: **Verify**, **Turn
 the video removes the movie from the list immediately.
 
 - **Verification** (`POST /api/video-assets/:id/verify`) reads the *real file in S3* with ffprobe through a temporary signed link and checks: **format** (MP4/MOV/WebM with browser-playable
-  codecs: H.264/VP9/AV1 video, AAC/MP3/Opus/Vorbis audio, 8-bit H.264; MKV, HEVC, AC-3 etc. are rejected with a fix), **duration**, **resolution** (labelled 360p-2160p by width and height,
+  codecs: H.264/VP9/AV1 video, AAC/MP3/Opus/Vorbis audio, 8-bit H.264; MKV is accepted with H.264/VP8/VP9/AV1 video and AAC/MP3/Opus/Vorbis audio, with a browser warning; HEVC, AC-3 etc. are rejected with a fix), **duration**, **resolution** (labelled 360p-2160p by width and height,
   so a 1920x800 film is 1080p), **audio** present, and **playback availability** (reachable through a temporary link, range requests work, size matches the upload; through CloudFront too, when configured).
   Warnings that do not block: slow-start MP4 (index at the end of the file), a runtime that differs a lot from the movie's. **Quality labels come only from this check**: an admin cannot type
   a quality or mark a video "verified" (`PATCH` accepts only on/off and resetting). ffprobe ships with the server (`@ffprobe-installer/ffprobe`); set `FFPROBE_PATH` to use your own.

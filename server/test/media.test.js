@@ -67,8 +67,11 @@ describe('evaluation rules', () => {
     assert.match(evalMp4(probeJson({ a: { codec_name: 'ac3' } })).failures[0], /AC-3/)
     assert.match(evalMp4(probeJson({ v: { codec_name: 'h264', width: 1920, height: 1080, pix_fmt: 'yuv420p10le' } })).failures[0], /yuv420p10le/)
   })
-  it('rejects MKV, files with no video, and unreadable durations', () => {
-    assert.match(evaluateMedia({ probe: probeJson(), contentType: 'video/x-matroska' }).failures[0], /not playable in most browsers/)
+  it('accepts MKV with browser codecs (with a warning) and rejects others, files with no video, and unreadable durations', () => {
+    const mkv = evaluateMedia({ probe: probeJson(), contentType: 'video/x-matroska' })
+    assert.equal(mkv.passed, true)
+    assert.match(mkv.warnings.join(' '), /Safari/)
+    assert.match(evaluateMedia({ probe: probeJson({ a: { codec_name: 'ac3' } }), contentType: 'video/x-matroska' }).failures[0], /AC-3/)
     assert.match(evalMp4(probeJson({ v: null })).failures[0], /no video stream/)
     assert.match(evalMp4(probeJson({ duration: 'N/A' })).failures.join(' '), /no readable duration/)
     assert.match(evalMp4(probeJson({ duration: 90_000 })).failures.join(' '), /longer than 24 hours/)
@@ -249,13 +252,12 @@ describe('real ffprobe on real media', { skip: hasFfmpeg ? false : 'ffmpeg is no
     assert.equal((await run('widescreen-1080.mp4')).quality, '1080p')
     assert.equal((await run('hd-720.mp4')).quality, '720p')
   })
-  it('fails files with no audio, unsupported audio, unsupported video, 10-bit video, MKV and too-small pictures', async () => {
+  it('fails files with no audio, unsupported audio, unsupported video, 10-bit video and too-small pictures', async () => {
     for (const [name, pattern] of [
       ['no-audio.mp4', /No audio track/],
       ['ac3-audio.mp4', /AC-3/],
       ['mpeg4-video.mp4', /MPEG-4 Part 2/],
       ['h264-10bit.mp4', /yuv420p10le/],
-      ['h264-aac.mkv', /not playable in most browsers/],
       ['tiny.mp4', /smaller than 360p/],
     ]) {
       if (!fixtures.files[name]) continue
@@ -264,6 +266,7 @@ describe('real ffprobe on real media', { skip: hasFfmpeg ? false : 'ffmpeg is no
       assert.match(r.failures.join(' '), pattern, name)
     }
     assert.equal((await run('no-audio.mp4', { allowNoAudio: true })).passed, true)
+    if (fixtures.files['h264-aac.mkv']) assert.equal((await run('h264-aac.mkv')).passed, true)
   })
   it('fails files that are not really videos, with a readable message and no URL in it', async () => {
     await assert.rejects(run('not-a-video.mp4'), (err) => err.name === 'ProbeError' && !/http/.test(err.message))

@@ -10,6 +10,7 @@ const CONTAINERS = {
   'video/mp4': { name: 'MP4', video: ['h264', 'vp9', 'av1'], audio: ['aac', 'mp3', 'opus'] },
   'video/quicktime': { name: 'QuickTime (MOV)', video: ['h264'], audio: ['aac', 'mp3'], warning: 'MOV files usually play, but MP4 is the safest container for browsers.' },
   'video/webm': { name: 'WebM', video: ['vp8', 'vp9', 'av1'], audio: ['opus', 'vorbis'] },
+  'video/x-matroska': { name: 'MKV', video: ['h264', 'vp8', 'vp9', 'av1'], audio: ['aac', 'mp3', 'opus', 'vorbis'], warning: 'MKV does not play in every browser (for example Safari and iPhone). Use MP4 if all viewers must be able to watch.' },
 }
 const CODEC_NAMES = { h264: 'H.264', hevc: 'HEVC (H.265)', vp8: 'VP8', vp9: 'VP9', av1: 'AV1', mpeg4: 'MPEG-4 Part 2', mpeg2video: 'MPEG-2', aac: 'AAC', mp3: 'MP3', opus: 'Opus', vorbis: 'Vorbis', ac3: 'AC-3 (Dolby Digital)', eac3: 'E-AC-3', dts: 'DTS', truehd: 'TrueHD', flac: 'FLAC' }
 const codecName = (c) => CODEC_NAMES[c] ?? String(c || 'unknown').toUpperCase()
@@ -53,7 +54,7 @@ export function evaluateMedia({ probe, contentType, movieRuntimeMinutes, allowNo
 
   // 1. Supported format -------------------------------------------------------------------------------------------
   if (!rule) {
-    checks.format = check(false, { message: 'MKV is not supported by most browsers.' })
+    checks.format = check(false, { message: 'This container is not supported by browsers.' })
     failures.push(`This file type is not playable in most browsers. ${FIX}`)
   } else if (!video) {
     checks.format = check(false, { message: 'No video stream found.' })

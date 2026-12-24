@@ -138,7 +138,7 @@ describe('Phase 7: verification, availability, playback', { skip }, () => {
     })
 
     it('fails bad files with a clear reason, leaves no quality label and keeps the video inactive', async () => {
-      for (const [fixture, pattern] of [['no-audio.mp4', /No audio track/], ['ac3-audio.mp4', /AC-3/], ['tiny.mp4', /smaller than 360p/], ['h264-aac.mkv', /not playable in most browsers/], ['not-a-video.mp4', /./]]) {
+      for (const [fixture, pattern] of [['no-audio.mp4', /No audio track/], ['ac3-audio.mp4', /AC-3/], ['tiny.mp4', /smaller than 360p/], ['not-a-video.mp4', /./]]) {
         const { asset } = await addMovieWithVideo(fixture)
         const res = await verify(asset.id)
         assert.equal(res.status, 200, fixture)
