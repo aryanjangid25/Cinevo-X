@@ -12,7 +12,7 @@ _Add images from the deployed site to `docs/screenshots/` and link them here (ho
 - Trending, popular, top-rated and upcoming lists, genres, search with filters, movie details and similar titles
 - **Trending in Your Favourite Genres** (signed in): rows for your top genres from this week’s trending and recent popular films, without repeats between rows. API: `GET /api/recommendations/trending-genres[?genre=ID&page=1-3]` (authenticated).
 - **Discover by Mood** (`/moods`): Comedy, Action, Mind-bending, Thriller, Feel-good and Mystery, each a set of TMDB discover filters (discovery categories, not promises about how a film feels). API: `GET /api/movies/mood/:mood?page=1` (public).
-- **Find Similar Movies** on the movie page: TMDB recommendations and similar titles, genres, themes (keywords), director and lead cast, ranked and explained. API: `GET /api/movies/:id/similar?explain=true&page=1` (public, no user data).
+- **Find Similar Movies** on the movie page: TMDB recommendations and similar titles, genres, themes (keywords), director and lead cast, ranked and explained. The best matches are also compared by content (TF-IDF features and cosine similarity over genres, keywords, people and synopsis), which blends into the order and shows as "% similar". API: `GET /api/movies/:id/similar?explain=true&page=1` (public, no user data).
 - Accounts with bcrypt passwords, `httpOnly` cookie sessions, password reset, profiles, user and admin roles
 - My List, Continue Watching, watch history and reviews, stored per account
 - Watch Party: private rooms, synchronized playback, live chat and reactions ([docs/WATCH_PARTY.md](docs/WATCH_PARTY.md))
