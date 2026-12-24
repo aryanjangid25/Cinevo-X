@@ -231,6 +231,21 @@ describe('Phase 7: verification, availability, playback', { skip }, () => {
   })
 
   describe('Currently available: every gate must hold', () => {
+    it('returns the licence credit an admin set, and null for movies without one', async () => {
+      const { asset, movie, tmdbId } = await addMovieWithVideo()
+      assert.equal((await verify(asset.id)).body.report.passed, true)
+      await VideoAsset.updateOne({ _id: asset.id }, { $set: { isActive: true } })
+      await Movie.updateOne({ _id: movie.id }, { $set: { 'availability.status': 'available', 'availability.approvedBy': admin._id } })
+      const credit = async () => (await api('GET', `/api/available/${tmdbId}`)).body.credit
+      assert.equal(await credit(), null)
+      const text = '"Film" by Studio, CC BY. https://example.org'
+      assert.equal((await api('PATCH', `/api/catalog/movies/${movie.id}`, { as: admin, body: { credit: `  ${text}  ` } })).status, 200)
+      assert.equal(await credit(), text)
+      assert.equal((await api('PATCH', `/api/catalog/movies/${movie.id}`, { as: admin, body: { credit: 'x'.repeat(501) } })).status, 400)
+      assert.equal((await api('PATCH', `/api/catalog/movies/${movie.id}`, { as: admin, body: { credit: '' } })).status, 200)
+      assert.equal(await credit(), null)
+    })
+
     it('lists nothing until the video is verified, activated AND the movie is approved', async () => {
       const { asset, movie, tmdbId } = await addMovieWithVideo()
       const status = async () => (await api('GET', `/api/available/${tmdbId}`)).body.available

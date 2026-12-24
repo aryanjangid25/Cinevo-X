@@ -5,6 +5,7 @@ import Button from '../components/ui/Button'
 import AvailableBadge from '../components/movie/AvailableBadge'
 import Poster from '../components/movie/Poster'
 import ListButton from '../components/movie/ListButton'
+import MovieCredit from '../components/movie/MovieCredit'
 import MovieMeta from '../components/movie/MovieMeta'
 import MovieRow from '../components/movie/MovieRow'
 import SimilarMovies from '../components/movie/SimilarMovies'
@@ -87,6 +88,7 @@ function WatchActions({ movie }) {
       <AvailableBadge />
       <span className="rounded border border-amber/60 px-1.5 py-0.5 text-xs font-bold text-amber" title="Verified video quality">{data.quality}</span>
       {data.hasSubtitles && <span className="inline-flex items-center gap-1 text-sm text-cream/80"><Captions size={16} aria-hidden="true" /> Subtitles</span>}
+      <MovieCredit text={data.credit} className="order-last w-full" />
     </>
   )
 }

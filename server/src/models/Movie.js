@@ -24,6 +24,8 @@ const movieSchema = new mongoose.Schema(
     rating: { type: Number, min: 0, max: 10, default: 0 },
     voteCount: { type: Number, min: 0, default: 0 },
     featured: { type: Boolean, default: false },
+    // Licence / attribution line shown under a watchable movie (e.g. for Creative Commons films). Empty for most.
+    credit: { type: String, trim: true, maxlength: 500, default: '' },
     playCount: { type: Number, min: 0, default: 0 }, // times someone pressed play (Phase 7)
 
     // "Available" means a verified, active video exists AND an admin approved it.
