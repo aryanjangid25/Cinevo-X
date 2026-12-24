@@ -2,6 +2,7 @@ import { Movie } from '../models/index.js'
 import { HttpError } from '../utils/httpError.js'
 import { resolveFfprobePath, runFfprobe, maskUrls, ProbeError } from '../media/ffprobe.js'
 import { inspectMp4Layout } from '../media/mp4Layout.js'
+import { startRelay } from '../media/relay.js'
 import { evaluateMedia } from '../media/evaluate.js'
 import { syncMovieAvailability } from './availability.js'
 import { logFields, logUpload, storedInConfiguredBucket } from './videoStorage.js'
@@ -27,7 +28,14 @@ async function fetchRange(url, start, end, { fetchImpl, timeoutMs = 20_000 }) {
 // through a temporary signed link. `deps` exists so tests can replace the network pieces.
 export async function verifyVideoAsset({ storage, asset, userId, allowNoAudio = false, deps = {} }) {
   const fetchImpl = deps.fetch ?? fetch
-  const probe = deps.probe ?? (async (url, opts) => runFfprobe(url, { ffprobePath: await resolveFfprobePath(), ...opts }))
+  const probe = deps.probe ?? (async (url, opts) => {
+    const relay = await startRelay(url)
+    try {
+      return await runFfprobe(relay.url, { ffprobePath: await resolveFfprobePath(), protocols: 'http,tcp', ...opts })
+    } finally {
+      await relay.close()
+    }
+  })
 
   if (asset.upload?.status === 'uploading') throw new HttpError(409, 'This video is still uploading.')
   if (!storedInConfiguredBucket(storage, asset)) throw new HttpError(409, 'This video is stored in a bucket that is not configured on this server, so it cannot be checked.')
