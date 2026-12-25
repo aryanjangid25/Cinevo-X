@@ -82,6 +82,7 @@ const isNotFound = (status) => status === 404
 const isForbidden = (status) => status === 401 || status === 403
 
 function mapDriveError(status, body, action) {
+  console.error(`DRIVE-DEBUG ${status} (${action}): ${body}`.slice(0, 2000))
   if (isNotFound(status)) return new HttpError(400, 'No file exists at that Google Drive link/ID, or it is outside the configured folder.')
   if (isForbidden(status)) return new HttpError(502, 'Google Drive rejected the request. Check that the folder is shared with the service account as Viewer.')
   console.error(`Google Drive error while trying to ${action}: HTTP ${status} ${body}`.slice(0, 2000))
