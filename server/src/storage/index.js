@@ -134,6 +134,12 @@ export function createStorage(storageConfig, { clientFactory = defaultClientFact
       } catch (err) { throw mapS3Error(err, 'sign a playback URL') }
     },
 
+    // A temporary way for THIS SERVER to read a file (used by verification): { url, headers? }.
+    async readSource(id, { key, contentType, ttlSeconds }) {
+      if (accounts.get(id)?.type === 'drive') return drive().readSource(key)
+      return this.presignGet(id, { key, contentType, ttlSeconds })
+    },
+
     hasCloudFront: (id) => accounts.get(id)?.cloudfront?.status === 'ready',
 
     // Signed CloudFront link (canned policy: valid until `expiresAt`). Only for accounts with CloudFront configured.

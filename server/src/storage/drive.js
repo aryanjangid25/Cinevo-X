@@ -95,6 +95,7 @@ export function createDriveClient(account) {
     return {
       async head() { throw new HttpError(409, 'Google Drive storage is not configured.') },
       async getObject() { throw new HttpError(409, 'Google Drive storage is not configured.') },
+      async readSource() { throw new HttpError(409, 'Google Drive storage is not configured.') },
     }
   }
 
@@ -119,7 +120,13 @@ export function createDriveClient(account) {
       const meta = await res.json()
       if (meta.trashed) return null
       if (account.folderId && !(meta.parents || []).includes(account.folderId)) return null
-      return { size: Number(meta.size ?? 0), contentType: meta.mimeType || 'video/mp4' }
+      return { size: Number(meta.size ?? 0), contentType: meta.mimeType || 'video/mp4', name: meta.name }
+    },
+
+    // Where verification reads the file from: Drive has no signed links, so this is the API URL plus the
+    // header that authorises it. Server-side only - never send it to a browser.
+    async readSource(fileId) {
+      return { url: `${FILES_API}/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`, headers: { Authorization: await authHeader() } }
     },
 
     // A (possibly partial) read of a Drive file for the streaming proxy, mirroring storage.getObject()'s

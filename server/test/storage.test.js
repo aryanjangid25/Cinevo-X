@@ -283,6 +283,15 @@ describe('Google Drive storage account', () => {
     assert.throws(() => storage.choose({ fileSize: 10 }), /room left|not configured/)
   })
 
+  it('gives verification an authorised read source for Drive, and a signed URL for S3', async () => {
+    const source = { url: 'https://example.test/file', headers: { Authorization: 'Bearer t' } }
+    const storage = createStorage(loadStorageConfig({ ...ENV_ACCOUNT1, ...ENV_DRIVE }), { driveClientFactory: () => ({ readSource: async () => source }) })
+    assert.deepEqual(await storage.readSource('drive', { key: 'FILE1' }), source)
+    const s3 = await storage.readSource('account1', { key: 'a', contentType: 'video/mp4', ttlSeconds: 60 })
+    assert.match(s3.url, /^https:/)
+    assert.equal(s3.headers, undefined)
+  })
+
   it('rejects S3-only operations (no bucket or credentials exist for Drive)', () => {
     const storage = createStorage(loadStorageConfig(ENV_DRIVE), { driveClientFactory: fakeDrive() })
     // presignPut reads the bucket name synchronously before signing, so this throws immediately rather

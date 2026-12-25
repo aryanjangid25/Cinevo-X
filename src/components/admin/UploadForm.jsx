@@ -9,10 +9,10 @@ import { formatBytes, formatEta } from '../../lib/format'
 import { runUpload, UploadError, xhrPutPart } from '../../lib/uploader'
 
 const ACCEPT = '.mp4,.m4v,.webm,.mov,.mkv,video/mp4,video/webm,video/quicktime,video/x-matroska'
-const field = 'h-11 w-full rounded-xl border border-line bg-raised px-4 text-sm outline-none transition focus:border-amber'
+export const field = 'h-11 w-full rounded-xl border border-line bg-raised px-4 text-sm outline-none transition focus:border-amber'
 
 // Pick a movie from TMDB. Choosing one adds it to the Cinevo-X catalogue (or refreshes it) so a video can be attached.
-function MoviePicker({ value, onChange, disabled }) {
+export function MoviePicker({ value, onChange, disabled }) {
   const [text, setText] = useState('')
   const q = useDebouncedValue(text.trim(), 400)
   const [state, setState] = useState({ q: '', results: [], error: null })
@@ -120,9 +120,9 @@ export default function UploadForm({ storage, resume, onResumeHandled, onChanged
   // Lets the page hide this upload from the "unfinished" list while it is running here.
   useEffect(() => { onActiveChange?.(phase === 'uploading' ? assetId : null) }, [phase, assetId, onActiveChange])
 
-  const readyAccounts = storage.data?.accounts.filter((a) => a.status === 'ready') ?? []
+  const readyAccounts = storage.data?.accounts.filter((a) => a.status === 'ready' && a.id !== 'drive') ?? [] // Drive takes links, not uploads
   const resuming = Boolean(resume)
-  const canStart = file && (resuming || movie) && storage.data?.configured && phase !== 'uploading'
+  const canStart = file && (resuming || movie) && readyAccounts.length > 0 && phase !== 'uploading'
 
   const reset = () => {
     setPhase('idle'); setProgress(null); setError(null); setAssetId(null); setFile(null); setMovie(null)

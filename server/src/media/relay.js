@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream/promises'
 
 const PASS = ['content-type', 'content-length', 'content-range', 'accept-ranges']
 
-export async function startRelay(targetUrl, { fetchImpl = fetch } = {}) {
+export async function startRelay(targetUrl, { fetchImpl = fetch, headers } = {}) {
   const path = `/${randomBytes(24).toString('hex')}`
   const server = createServer(async (req, res) => {
     if (req.url !== path || !['GET', 'HEAD'].includes(req.method)) return res.writeHead(404).end()
@@ -17,8 +17,9 @@ export async function startRelay(targetUrl, { fetchImpl = fetch } = {}) {
     try {
       const upstream = await fetchImpl(targetUrl, {
         method: req.method,
-        headers: req.headers.range ? { Range: req.headers.range } : {},
-        redirect: 'error',
+        headers: { ...headers, ...(req.headers.range ? { Range: req.headers.range } : {}) },
+        // fetch drops Authorization on a cross-origin redirect, so following one cannot leak it.
+        redirect: headers ? 'follow' : 'error',
         signal: abort.signal,
       })
       res.writeHead(upstream.status, Object.fromEntries(PASS.filter((h) => upstream.headers.has(h)).map((h) => [h, upstream.headers.get(h)])))

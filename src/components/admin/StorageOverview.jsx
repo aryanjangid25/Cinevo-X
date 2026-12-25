@@ -51,7 +51,7 @@ function AccountCard({ account }) {
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 font-extrabold"><Cloud size={18} className="shrink-0 text-amber" /> <span className="truncate">{account.label}</span></h3>
-          <p className="truncate text-xs text-muted">{account.bucket ? `${account.bucket} · ${account.region}` : 'No bucket'}{account.isDefault ? ' · default' : ''}</p>
+          <p className="truncate text-xs text-muted">{account.id === 'drive' ? 'Read-only Google Drive folder' : account.bucket ? `${account.bucket} · ${account.region}` : 'No bucket'}{account.isDefault ? ' · default' : ''}</p>
         </div>
         <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${ready ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/10 text-muted'}`}>{STATUS_TEXT[account.status]}</span>
       </header>
@@ -71,7 +71,7 @@ function AccountCard({ account }) {
           )}
           {level.text && <p className={`mt-2 text-sm font-bold ${account.level === 'none' ? 'text-muted' : 'text-ember'}`} role={account.level === 'none' ? undefined : 'status'}>{level.text}</p>}
           <p className="mt-2 text-sm text-muted">{account.files} file{account.files === 1 ? '' : 's'}{account.uploading ? ` · ${account.uploading} uploading (${formatBytes(account.reservedBytes)} reserved)` : ''}</p>
-          <ConnectionTest accountId={account.id} />
+          {account.id !== 'drive' && <ConnectionTest accountId={account.id} />}
         </>
       )}
     </article>

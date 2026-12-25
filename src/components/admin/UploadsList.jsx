@@ -71,7 +71,7 @@ export function StoredVideos({ videos, onChanged }) {
     setDeleting(true)
     try {
       await api(`/video-assets/${target.id}`, { method: 'DELETE' })
-      notify('Video deleted from storage.')
+      notify(target.storage.accountId === 'drive' ? 'Video removed. The file is still in your Drive.' : 'Video deleted from storage.')
       setTarget(null); onChanged()
     } catch (err) { notify(err.message, { type: 'error' }) } finally { setDeleting(false) }
   }
@@ -90,7 +90,7 @@ export function StoredVideos({ videos, onChanged }) {
       </Modal>
       <Modal open={Boolean(target)} onClose={() => !deleting && setTarget(null)} title="Delete this video?">
         <p className="text-muted">
-          <strong className="text-cream">{target?.fileName}</strong> will be permanently removed from the {target?.storage.accountId} bucket
+          <strong className="text-cream">{target?.fileName}</strong> {target?.storage.accountId === 'drive' ? 'will be removed from Cinevo-X (the file stays in your Drive)' : `will be permanently removed from the ${target?.storage.accountId} bucket`}
           {target?.isActive && ', and the movie will stop being available'}. This cannot be undone.
         </p>
         <div className="mt-5 flex justify-end gap-2">

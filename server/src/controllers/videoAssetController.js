@@ -3,6 +3,7 @@ import { HttpError } from '../utils/httpError.js'
 import { syncMovieAvailability } from '../services/availability.js'
 import { toWebVtt } from '../services/subtitles.js'
 import { verifyVideoAsset } from '../services/verification.js'
+import { VIDEO_CONTENT_TYPES } from '../models/VideoAsset.js'
 import { MAX_SUBTITLES_PER_VIDEO } from '../models/Subtitle.js'
 import { logUpload } from '../services/uploadLog.js'
 import { deleteVideo, logFields, storedInConfiguredBucket } from '../services/videoStorage.js'
@@ -48,11 +49,23 @@ export const createVideoAsset = (storageService) => async (req, res) => {
     storage.region = undefined
   }
 
+  if (storage.accountId === 'drive' && !storageService.isReady('drive')) throw new HttpError(409, 'Google Drive storage is not configured.')
+
   if (storageService.isReady(storage.accountId)) {
     if (!storedInConfiguredBucket(storageService, { storage })) throw new HttpError(400, 'That bucket is not the one configured for this storage account.')
     const head = await storageService.head(storage.accountId, { key: storage.objectKey })
-    if (!head) throw new HttpError(400, 'No file exists at that object key in the bucket.')
+    if (!head) {
+      throw new HttpError(400, storage.accountId === 'drive'
+        ? 'No file found for that link. Check that the file sits directly inside the shared Drive folder.'
+        : 'No file exists at that object key in the bucket.')
+    }
     rest.fileSize = head.size
+    // For Drive the file itself says what it is: the admin only pastes a link.
+    if (storage.accountId === 'drive') {
+      if (!VIDEO_CONTENT_TYPES.includes(head.contentType)) throw new HttpError(400, 'That Drive item is not a supported video. Use an MP4, WebM, MOV or MKV file.')
+      rest.contentType = head.contentType
+      rest.fileName = (rest.fileName || head.name || storage.objectKey).slice(0, 255)
+    }
   }
 
   const asset = await VideoAsset.create({ ...rest, storage, movie: movieId, uploadedBy: req.user._id })

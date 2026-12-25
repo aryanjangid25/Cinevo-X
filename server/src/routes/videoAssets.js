@@ -10,6 +10,8 @@ const BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/
 
 // Quality, duration, resolution and audio are results of verification (POST /:id/verify), never inputs.
 const verificationOwned = ['quality', 'durationSeconds', 'resolution', 'hasAudio']
+// A Drive link needs no file name or size: both are read from Drive itself.
+const notDrive = (_value, { req }) => req.body?.storage?.accountId !== 'drive'
 const forbidden = body(verificationOwned).custom((_v, { req }) => {
   const sent = verificationOwned.filter((f) => req.body?.[f] !== undefined)
   if (sent.length) throw new Error(`${sent.join(', ')} can only be set by verification (POST /api/video-assets/:id/verify).`)
@@ -52,8 +54,8 @@ export function createVideoAssetsRouter({ storage }) {
     '/',
     [
       body('movie').isMongoId(),
-      body('fileName').isString().trim().isLength({ min: 1, max: 255 }),
-      body('fileSize').isInt({ min: 0 }).toInt(),
+      body('fileName').if(notDrive).isString().trim().isLength({ min: 1, max: 255 }),
+      body('fileSize').if(notDrive).isInt({ min: 0 }).toInt(),
       body('contentType').optional().isIn(VIDEO_CONTENT_TYPES),
       body('storage').isObject().withMessage('"storage" is required.'),
       body('storage.accountId').isString().matches(ACCOUNT_ID).withMessage('Use lowercase letters, numbers, - or _ (max 32).'),

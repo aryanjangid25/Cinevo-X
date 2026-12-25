@@ -15,8 +15,8 @@ let running = 0
 const PROBE_URL_TTL_SECONDS = 600
 
 // Reads a byte range through a (signed) URL. Returns { status, buffer, total } so callers can check range support.
-async function fetchRange(url, start, end, { fetchImpl, timeoutMs = 20_000 }) {
-  const res = await fetchImpl(url, { headers: { Range: `bytes=${start}-${end}` }, signal: AbortSignal.timeout(timeoutMs), redirect: 'error' })
+async function fetchRange(url, start, end, { fetchImpl, headers, timeoutMs = 20_000 }) {
+  const res = await fetchImpl(url, { headers: { ...headers, Range: `bytes=${start}-${end}` }, signal: AbortSignal.timeout(timeoutMs), redirect: headers ? 'follow' : 'error' })
   const total = Number(/\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1]) || null
   const buffer = res.ok ? Buffer.from(await res.arrayBuffer()) : Buffer.alloc(0)
   return { status: res.status, buffer, total }
@@ -29,7 +29,7 @@ async function fetchRange(url, start, end, { fetchImpl, timeoutMs = 20_000 }) {
 export async function verifyVideoAsset({ storage, asset, userId, allowNoAudio = false, deps = {} }) {
   const fetchImpl = deps.fetch ?? fetch
   const probe = deps.probe ?? (async (url, opts) => {
-    const relay = await startRelay(url)
+    const relay = await startRelay(url, { headers: opts.headers })
     try {
       return await runFfprobe(relay.url, { ffprobePath: await resolveFfprobePath(), protocols: 'http,tcp', ...opts })
     } finally {
@@ -48,11 +48,11 @@ export async function verifyVideoAsset({ storage, asset, userId, allowNoAudio = 
   try {
     const account = asset.storage.accountId
     const movie = await Movie.findById(asset.movie).select('runtime')
-    const { url } = await storage.presignGet(account, { key: asset.storage.objectKey, contentType: asset.contentType, ttlSeconds: PROBE_URL_TTL_SECONDS })
+    const { url, headers } = await storage.readSource(account, { key: asset.storage.objectKey, contentType: asset.contentType, ttlSeconds: PROBE_URL_TTL_SECONDS })
 
     let report
     try {
-      report = await analyse({ url, asset, movie, allowNoAudio, storage, fetchImpl, probe })
+      report = await analyse({ url, headers, asset, movie, allowNoAudio, storage, fetchImpl, probe })
     } catch (err) {
       if (err instanceof HttpError) throw err // configuration problems (e.g. ffprobe missing) are not the video's fault
       report = failedReport(err)
@@ -64,11 +64,11 @@ export async function verifyVideoAsset({ storage, asset, userId, allowNoAudio = 
   }
 }
 
-async function analyse({ url, asset, movie, allowNoAudio, storage, fetchImpl, probe }) {
+async function analyse({ url, headers, asset, movie, allowNoAudio, storage, fetchImpl, probe }) {
   // Playback availability: the object must be readable through a temporary link and honour range requests.
   let rangeRequests = false
   try {
-    const r = await fetchRange(url, 0, 15, { fetchImpl })
+    const r = await fetchRange(url, 0, 15, { fetchImpl, headers })
     if (r.status === 404 || r.status === 403) throw new ProbeError('The file could not be read from storage (it may have been removed, or the credentials lack read permission).')
     rangeRequests = r.status === 206 && r.total === asset.fileSize
     if (r.status === 206 && r.total !== asset.fileSize) throw new ProbeError(`The stored file is ${r.total} bytes but ${asset.fileSize} were expected.`)
@@ -77,11 +77,11 @@ async function analyse({ url, asset, movie, allowNoAudio, storage, fetchImpl, pr
     throw new ProbeError(err.name === 'TimeoutError' ? 'Storage took too long to respond.' : `Storage could not be reached (${maskUrls(err.message)}).`, { code: 'timeout' })
   }
 
-  const probed = await probe(url, { contentType: asset.contentType })
+  const probed = await probe(url, { contentType: asset.contentType, headers })
 
   let layout = null
   if (['video/mp4', 'video/quicktime'].includes(asset.contentType)) {
-    try { layout = await inspectMp4Layout(async (a, b) => (await fetchRange(url, a, b, { fetchImpl })).buffer, asset.fileSize) } catch { layout = null } // a hint only
+    try { layout = await inspectMp4Layout(async (a, b) => (await fetchRange(url, a, b, { fetchImpl, headers })).buffer, asset.fileSize) } catch { layout = null } // a hint only
   }
 
   // If viewers are served through CloudFront, prove that path works too: otherwise "verified" would not mean "playable".
