@@ -16,6 +16,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { getSignedUrl as getCloudFrontSignedUrl } from '@aws-sdk/cloudfront-signer'
 import { HttpError } from '../utils/httpError.js'
 import { isStorageConfigured, publicAccount } from './config.js'
+import { createDriveClient } from './drive.js'
 
 export function defaultClientFactory(account) {
   return new S3Client({
@@ -46,17 +47,22 @@ export function mapS3Error(err, action = 'complete that storage request') {
   return new HttpError(502, `Storage service error (${err?.name ?? 'unknown'}). Try again in a moment.`)
 }
 
-export function createStorage(storageConfig, { clientFactory = defaultClientFactory } = {}) {
+export function createStorage(storageConfig, { clientFactory = defaultClientFactory, driveClientFactory = createDriveClient } = {}) {
   const accounts = new Map(storageConfig.accounts.map((a) => [a.id, a]))
   const clients = new Map()
+  let driveClient // lazy: only ever one Drive account ("drive"), built on first use
+  const drive = () => (driveClient ??= driveClientFactory(accounts.get('drive')))
 
   const ready = (id) => accounts.get(id)?.status === 'ready'
+  // S3-only operations (presign, multipart upload, bucket listing, delete). A Drive-backed account has no
+  // bucket or credentials to build an S3Client from, so these fail clearly instead of silently.
   const need = (id) => {
     const account = accounts.get(id)
     if (!account || account.status !== 'ready') {
       const why = account?.status === 'disabled' ? 'is disabled' : account?.status === 'misconfigured' ? 'is misconfigured' : 'is not configured'
       throw new HttpError(409, `Storage account "${id}" ${why}.`)
     }
+    if (account.type === 'drive') throw new HttpError(400, 'This operation is not supported for a Google Drive storage account.')
     if (!clients.has(id)) clients.set(id, clientFactory(account))
     return { account, client: clients.get(id) }
   }
@@ -93,7 +99,9 @@ export function createStorage(storageConfig, { clientFactory = defaultClientFact
         if (!room(account)) throw new HttpError(409, `Storage account "${accountId}" has no room left for this file (limit reached).`)
         return account
       }
-      const candidates = storageConfig.accounts.filter((a) => a.status === 'ready' && room(a))
+      // Drive is never auto-picked for a new upload: videos land there by registering a pasted link
+      // (createVideoAsset), not through the multipart/single upload flow this method serves.
+      const candidates = storageConfig.accounts.filter((a) => a.status === 'ready' && a.type !== 'drive' && room(a))
       if (!candidates.length) {
         throw new HttpError(this.isConfigured() ? 409 : 503, this.isConfigured()
           ? 'No storage account has room left for this file. Free up space or raise the storage limit.'
@@ -141,6 +149,7 @@ export function createStorage(storageConfig, { clientFactory = defaultClientFact
     // A (possibly partial) read of an object for the streaming proxy. `range` is an HTTP Range value like "bytes=0-99".
     // Returns the body stream plus the headers needed to answer the viewer; nothing is buffered in memory.
     async getObject(id, { key, range }) {
+      if (accounts.get(id)?.type === 'drive') return drive().getObject(key, range)
       const out = await send(id, new GetObjectCommand({ Bucket: need(id).account.bucket, Key: key, Range: range }), 'read a video file')
       return { body: out.Body, contentLength: Number(out.ContentLength), contentRange: out.ContentRange, contentType: out.ContentType }
     },
@@ -181,6 +190,7 @@ export function createStorage(storageConfig, { clientFactory = defaultClientFact
 
     // Returns { size, contentType } or null when the object does not exist.
     async head(id, { key }) {
+      if (accounts.get(id)?.type === 'drive') return drive().head(key)
       try {
         const out = await need(id).client.send(new HeadObjectCommand({ Bucket: need(id).account.bucket, Key: key }))
         return { size: Number(out.ContentLength), contentType: out.ContentType }
@@ -191,8 +201,12 @@ export function createStorage(storageConfig, { clientFactory = defaultClientFact
     },
 
     // Deleting a key that is already gone succeeds (S3 semantics), so this is safe to retry.
-    deleteObject: (id, { key }) =>
-      send(id, new DeleteObjectCommand({ Bucket: need(id).account.bucket, Key: key }), 'delete a video file'),
+    // The Drive account only ever has Viewer access to its folder, so there is nothing this app can delete
+    // there; removing a Drive-backed video removes just its metadata record (the file stays in Drive).
+    deleteObject: (id, { key }) => {
+      if (accounts.get(id)?.type === 'drive') return Promise.resolve()
+      return send(id, new DeleteObjectCommand({ Bucket: need(id).account.bucket, Key: key }), 'delete a video file')
+    },
 
     // Live usage straight from the bucket (bounded so a huge bucket cannot stall the API).
     async liveUsage(id, { prefix = 'movies/', maxPages = 20 } = {}) {

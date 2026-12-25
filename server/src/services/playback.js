@@ -42,7 +42,9 @@ export async function issuePlayback({ storage, config, asset, userId }) {
   if (!storedInConfiguredBucket(storage, asset)) throw new HttpError(503, 'This video is stored in a bucket that is not configured on the server.')
   const account = asset.storage.accountId
   const ttl = storage.config.playbackTtlSeconds
-  const mode = storage.config.playbackDelivery
+  // A Drive-backed video has no bucket to presign a URL against and no CloudFront distribution, so it is
+  // always served through our own proxy, regardless of the server-wide PLAYBACK_DELIVERY setting.
+  const mode = account === 'drive' ? 'proxy' : storage.config.playbackDelivery
 
   if (mode === 'proxy') {
     const token = signStreamToken({ assetId: asset._id, userId }, config, ttl)

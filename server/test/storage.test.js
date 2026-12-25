@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { loadStorageConfig, publicAccount } from '../src/storage/config.js'
 import { buildObjectKey, contentTypeFor, planUpload, sanitizeFileName } from '../src/storage/keys.js'
 import { createStorage, mapS3Error } from '../src/storage/index.js'
+import { extractDriveFileId } from '../src/storage/drive.js'
 import { storageAlert } from '../src/storage/usage.js'
 import { loadConfig } from '../src/config.js'
 import { HttpError } from '../src/utils/httpError.js'
@@ -17,15 +18,15 @@ const make = (env = {}) => {
 }
 
 describe('storage configuration', () => {
-  it('works with only Account 1 configured; Account 2 is simply not configured', () => {
+  it('works with only Account 1 configured; Account 2 (and Drive) are simply not configured', () => {
     const c = loadStorageConfig(ENV_ACCOUNT1)
-    assert.deepEqual(c.accounts.map((a) => [a.id, a.status]), [['account1', 'ready'], ['account2', 'not_configured']])
+    assert.deepEqual(c.accounts.map((a) => [a.id, a.status]), [['account1', 'ready'], ['account2', 'not_configured'], ['drive', 'not_configured']])
   })
 
   it('reads two independent accounts with their own bucket, region and credentials', () => {
     const c = loadStorageConfig({ ...ENV_ACCOUNT1, ...ENV_ACCOUNT2 })
     assert.deepEqual(c.accounts.map((a) => [a.bucket, a.region, a.accessKeyId]), [
-      ['cineverse-videos-one', 'ap-south-1', 'AKIATESTACCOUNT1'], ['cineverse-videos-two', 'us-east-1', 'AKIATESTACCOUNT2']])
+      ['cineverse-videos-one', 'ap-south-1', 'AKIATESTACCOUNT1'], ['cineverse-videos-two', 'us-east-1', 'AKIATESTACCOUNT2'], ['drive', null, null]])
   })
 
   it('marks a half-configured account as misconfigured (with reasons) instead of crashing', () => {
@@ -218,5 +219,79 @@ describe('S3 operations (fake S3 below the real SDK)', () => {
     await storage.head('account1', { key: 'a' })
     await storage.head('account2', { key: 'a' })
     assert.deepEqual(fake.callsTo('HeadObjectCommand').map((c) => [c.account, c.input.Bucket]), [['account1', 'cineverse-videos-one'], ['account2', 'cineverse-videos-two']])
+  })
+})
+
+describe('Google Drive storage account', () => {
+  const ENV_DRIVE = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: 'bot@cinevo-x.iam.gserviceaccount.com',
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----\n',
+    GOOGLE_DRIVE_FOLDER_ID: 'FOLDER123',
+  }
+
+  // In-memory stand-in for the Drive client, plugged in via driveClientFactory exactly like fakeS3's
+  // clientFactory - no network, no real google-auth-library JWT signing.
+  function fakeDrive(files = new Map()) {
+    return () => ({
+      async head(fileId) {
+        const f = files.get(fileId)
+        return f ? { size: f.size, contentType: f.contentType } : null
+      },
+      async getObject(fileId, range) {
+        const f = files.get(fileId)
+        if (!f) throw new HttpError(400, 'No file exists at that Google Drive link/ID.')
+        return { body: f.body, contentLength: f.size, contentRange: range ? `bytes 0-${f.size - 1}/${f.size}` : undefined, contentType: f.contentType }
+      },
+    })
+  }
+
+  it('extracts a file id from every common link shape, and passes a bare id through', () => {
+    assert.equal(extractDriveFileId('https://drive.google.com/file/d/1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ/view?usp=drive_link'), '1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ')
+    assert.equal(extractDriveFileId('https://drive.google.com/open?id=1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ'), '1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ')
+    assert.equal(extractDriveFileId('1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ'), '1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ')
+  })
+
+  it('is appended as a third account, separate from the S3 upload slots', () => {
+    const c = loadStorageConfig({ ...ENV_ACCOUNT1, ...ENV_DRIVE })
+    const d = c.accounts.find((a) => a.id === 'drive')
+    assert.equal(d.status, 'ready')
+    assert.equal(d.bucket, 'drive')
+    assert.equal(d.type, 'drive')
+  })
+
+  it('reports each missing setting instead of crashing', () => {
+    const c = loadStorageConfig({ GOOGLE_SERVICE_ACCOUNT_EMAIL: 'bot@cinevo-x.iam.gserviceaccount.com' })
+    const d = c.accounts.find((a) => a.id === 'drive')
+    assert.equal(d.status, 'misconfigured')
+    assert.ok(d.problems.some((p) => p.includes('GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY')))
+    assert.ok(d.problems.some((p) => p.includes('GOOGLE_DRIVE_FOLDER_ID')))
+  })
+
+  it('serves head() and getObject() through the fake Drive client, range included', async () => {
+    const files = new Map([['FILE1', { size: 1000, contentType: 'video/mp4', body: 'fake-stream' }]])
+    const storage = createStorage(loadStorageConfig(ENV_DRIVE), { driveClientFactory: fakeDrive(files) })
+    assert.deepEqual(await storage.head('drive', { key: 'FILE1' }), { size: 1000, contentType: 'video/mp4' })
+    assert.equal(await storage.head('drive', { key: 'MISSING' }), null)
+    const read = await storage.getObject('drive', { key: 'FILE1', range: 'bytes=0-99' })
+    assert.equal(read.contentRange, 'bytes 0-999/1000')
+  })
+
+  it('is never auto-picked for a new upload (choose() skips it even though Drive itself is "ready")', () => {
+    const storage = createStorage(loadStorageConfig(ENV_DRIVE), { driveClientFactory: fakeDrive() })
+    // No S3 account is configured, so there is nowhere for choose() to put a new upload - Drive does not
+    // count as a candidate even though its own status is "ready" (it just isn't ready for uploads).
+    assert.throws(() => storage.choose({ fileSize: 10 }), /room left|not configured/)
+  })
+
+  it('rejects S3-only operations (no bucket or credentials exist for Drive)', () => {
+    const storage = createStorage(loadStorageConfig(ENV_DRIVE), { driveClientFactory: fakeDrive() })
+    // presignPut reads the bucket name synchronously before signing, so this throws immediately rather
+    // than returning a rejected promise.
+    assert.throws(() => storage.presignPut('drive', { key: 'x', contentType: 'video/mp4' }), /not supported for a Google Drive/)
+  })
+
+  it('deleting a Drive-backed object is a no-op (Viewer-only access): removes nothing, throws nothing', async () => {
+    const storage = createStorage(loadStorageConfig(ENV_DRIVE), { driveClientFactory: fakeDrive() })
+    await storage.deleteObject('drive', { key: 'FILE1' })
   })
 })

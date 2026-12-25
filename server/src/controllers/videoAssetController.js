@@ -6,6 +6,7 @@ import { verifyVideoAsset } from '../services/verification.js'
 import { MAX_SUBTITLES_PER_VIDEO } from '../models/Subtitle.js'
 import { logUpload } from '../services/uploadLog.js'
 import { deleteVideo, logFields, storedInConfiguredBucket } from '../services/videoStorage.js'
+import { extractDriveFileId } from '../storage/drive.js'
 import { bodyOf, pageOf, paginationOf, paramsOf, queryOf } from '../validators/common.js'
 
 export async function listVideoAssets(req, res) {
@@ -31,14 +32,21 @@ export async function getVideoAsset(req, res) {
   res.json(asset)
 }
 
-// Registers metadata for a file that already lives in S3 (uploads made through the app are tracked by
-// /api/uploads instead). New videos always start unverified and inactive. When the storage account is
-// configured on this server, the bucket must be the configured one and the object must really exist; its
-// real size replaces whatever the request claimed.
+// Registers metadata for a file that already lives in S3, or (storage.accountId === "drive") a video
+// sitting in the configured Google Drive folder - "object key" is then just the Drive file id, and an
+// admin may paste the whole share link instead; it is normalised to the id here. New videos always start
+// unverified and inactive. When the storage account is configured on this server, the bucket must be the
+// configured one and the object must really exist; its real size replaces whatever the request claimed.
 export const createVideoAsset = (storageService) => async (req, res) => {
   const { movie: movieId, storage, ...rest } = bodyOf(req)
   const movie = await Movie.findById(movieId)
   if (!movie) throw new HttpError(404, 'Movie not found.')
+
+  if (storage.accountId === 'drive') {
+    storage.objectKey = extractDriveFileId(storage.objectKey)
+    storage.bucket = 'drive' // the only valid value for this account; see storage/drive.js
+    storage.region = undefined
+  }
 
   if (storageService.isReady(storage.accountId)) {
     if (!storedInConfiguredBucket(storageService, { storage })) throw new HttpError(400, 'That bucket is not the one configured for this storage account.')

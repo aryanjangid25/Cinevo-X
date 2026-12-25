@@ -2,6 +2,14 @@
 // (slots `account1` and `account2`); each has its own credentials, bucket, region and soft storage limit.
 // Nothing here ever throws because an account is missing or half-configured: that account is marked
 // unavailable (with the reasons) and the rest of the application keeps working.
+//
+// A third, optional account ("drive") is a read-only Google Drive folder instead of an S3 bucket - see
+// ./drive.js. It is appended to the same `accounts` list so the admin API, storedInConfiguredBucket() and
+// the public account listing all treat it the same way; only upload-related features (ACCOUNT_SLOTS,
+// S3_DEFAULT_ACCOUNT, the `choose()` strategy) deliberately exclude it, since videos on Drive are
+// registered by pasting a link, never uploaded through this app.
+
+import { loadDriveAccount } from './drive.js'
 
 const GB = 1024 ** 3
 const MB = 1024 ** 2
@@ -103,7 +111,7 @@ export function loadStorageConfig(env = process.env) {
 
   const thresholdMb = clampInt(env.S3_MULTIPART_THRESHOLD_MB, 100, { min: 5, max: 4096 }) // single PUT limit is 5 GB
   return {
-    accounts: ACCOUNT_SLOTS.map((id, i) => readAccount(id, i, env)),
+    accounts: [...ACCOUNT_SLOTS.map((id, i) => readAccount(id, i, env)), loadDriveAccount(env)],
     defaultAccountId,
     strategy,
     partSizeBytes: clampInt(env.S3_PART_SIZE_MB, 16, { min: 5, max: 512 }) * MB, // S3 minimum part size is 5 MB

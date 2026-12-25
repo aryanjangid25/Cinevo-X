@@ -1,0 +1,427 @@
+diff --git a/server/package.json b/server/package.json
+index 449e298..be5f6f7 100644
+--- a/server/package.json
++++ b/server/package.json
+@@ -27,6 +27,7 @@
+     "express": "^5.3.0",
+     "express-rate-limit": "^8.7.6",
+     "express-validator": "^7.3.2",
++    "google-auth-library": "^11.4.1",
+     "helmet": "^9.0.0",
+     "jsonwebtoken": "^9.0.3",
+     "mongoose": "^9.13.6",
+diff --git a/server/src/controllers/videoAssetController.js b/server/src/controllers/videoAssetController.js
+index 381c1c7..6475237 100644
+--- a/server/src/controllers/videoAssetController.js
++++ b/server/src/controllers/videoAssetController.js
+@@ -6,6 +6,7 @@ import { verifyVideoAsset } from '../services/verification.js'
+ import { MAX_SUBTITLES_PER_VIDEO } from '../models/Subtitle.js'
+ import { logUpload } from '../services/uploadLog.js'
+ import { deleteVideo, logFields, storedInConfiguredBucket } from '../services/videoStorage.js'
++import { extractDriveFileId } from '../storage/drive.js'
+ import { bodyOf, pageOf, paginationOf, paramsOf, queryOf } from '../validators/common.js'
+ 
+ export async function listVideoAssets(req, res) {
+@@ -31,15 +32,22 @@ export async function getVideoAsset(req, res) {
+   res.json(asset)
+ }
+ 
+-// Registers metadata for a file that already lives in S3 (uploads made through the app are tracked by
+-// /api/uploads instead). New videos always start unverified and inactive. When the storage account is
+-// configured on this server, the bucket must be the configured one and the object must really exist; its
+-// real size replaces whatever the request claimed.
++// Registers metadata for a file that already lives in S3, or (storage.accountId === "drive") a video
++// sitting in the configured Google Drive folder - "object key" is then just the Drive file id, and an
++// admin may paste the whole share link instead; it is normalised to the id here. New videos always start
++// unverified and inactive. When the storage account is configured on this server, the bucket must be the
++// configured one and the object must really exist; its real size replaces whatever the request claimed.
+ export const createVideoAsset = (storageService) => async (req, res) => {
+   const { movie: movieId, storage, ...rest } = bodyOf(req)
+   const movie = await Movie.findById(movieId)
+   if (!movie) throw new HttpError(404, 'Movie not found.')
+ 
++  if (storage.accountId === 'drive') {
++    storage.objectKey = extractDriveFileId(storage.objectKey)
++    storage.bucket = 'drive' // the only valid value for this account; see storage/drive.js
++    storage.region = undefined
++  }
++
+   if (storageService.isReady(storage.accountId)) {
+     if (!storedInConfiguredBucket(storageService, { storage })) throw new HttpError(400, 'That bucket is not the one configured for this storage account.')
+     const head = await storageService.head(storage.accountId, { key: storage.objectKey })
+diff --git a/server/src/services/playback.js b/server/src/services/playback.js
+index eb8afde..d3b1a93 100644
+--- a/server/src/services/playback.js
++++ b/server/src/services/playback.js
+@@ -42,7 +42,9 @@ export async function issuePlayback({ storage, config, asset, userId }) {
+   if (!storedInConfiguredBucket(storage, asset)) throw new HttpError(503, 'This video is stored in a bucket that is not configured on the server.')
+   const account = asset.storage.accountId
+   const ttl = storage.config.playbackTtlSeconds
+-  const mode = storage.config.playbackDelivery
++  // A Drive-backed video has no bucket to presign a URL against and no CloudFront distribution, so it is
++  // always served through our own proxy, regardless of the server-wide PLAYBACK_DELIVERY setting.
++  const mode = account === 'drive' ? 'proxy' : storage.config.playbackDelivery
+ 
+   if (mode === 'proxy') {
+     const token = signStreamToken({ assetId: asset._id, userId }, config, ttl)
+diff --git a/server/src/storage/config.js b/server/src/storage/config.js
+index 188900a..c88f859 100644
+--- a/server/src/storage/config.js
++++ b/server/src/storage/config.js
+@@ -2,6 +2,14 @@
+ // (slots `account1` and `account2`); each has its own credentials, bucket, region and soft storage limit.
+ // Nothing here ever throws because an account is missing or half-configured: that account is marked
+ // unavailable (with the reasons) and the rest of the application keeps working.
++//
++// A third, optional account ("drive") is a read-only Google Drive folder instead of an S3 bucket - see
++// ./drive.js. It is appended to the same `accounts` list so the admin API, storedInConfiguredBucket() and
++// the public account listing all treat it the same way; only upload-related features (ACCOUNT_SLOTS,
++// S3_DEFAULT_ACCOUNT, the `choose()` strategy) deliberately exclude it, since videos on Drive are
++// registered by pasting a link, never uploaded through this app.
++
++import { loadDriveAccount } from './drive.js'
+ 
+ const GB = 1024 ** 3
+ const MB = 1024 ** 2
+@@ -103,7 +111,7 @@ export function loadStorageConfig(env = process.env) {
+ 
+   const thresholdMb = clampInt(env.S3_MULTIPART_THRESHOLD_MB, 100, { min: 5, max: 4096 }) // single PUT limit is 5 GB
+   return {
+-    accounts: ACCOUNT_SLOTS.map((id, i) => readAccount(id, i, env)),
++    accounts: [...ACCOUNT_SLOTS.map((id, i) => readAccount(id, i, env)), loadDriveAccount(env)],
+     defaultAccountId,
+     strategy,
+     partSizeBytes: clampInt(env.S3_PART_SIZE_MB, 16, { min: 5, max: 512 }) * MB, // S3 minimum part size is 5 MB
+diff --git a/server/src/storage/index.js b/server/src/storage/index.js
+index f14fdc4..c9e0488 100644
+--- a/server/src/storage/index.js
++++ b/server/src/storage/index.js
+@@ -16,6 +16,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+ import { getSignedUrl as getCloudFrontSignedUrl } from '@aws-sdk/cloudfront-signer'
+ import { HttpError } from '../utils/httpError.js'
+ import { isStorageConfigured, publicAccount } from './config.js'
++import { createDriveClient } from './drive.js'
+ 
+ export function defaultClientFactory(account) {
+   return new S3Client({
+@@ -46,17 +47,22 @@ export function mapS3Error(err, action = 'complete that storage request') {
+   return new HttpError(502, `Storage service error (${err?.name ?? 'unknown'}). Try again in a moment.`)
+ }
+ 
+-export function createStorage(storageConfig, { clientFactory = defaultClientFactory } = {}) {
++export function createStorage(storageConfig, { clientFactory = defaultClientFactory, driveClientFactory = createDriveClient } = {}) {
+   const accounts = new Map(storageConfig.accounts.map((a) => [a.id, a]))
+   const clients = new Map()
++  let driveClient // lazy: only ever one Drive account ("drive"), built on first use
++  const drive = () => (driveClient ??= driveClientFactory(accounts.get('drive')))
+ 
+   const ready = (id) => accounts.get(id)?.status === 'ready'
++  // S3-only operations (presign, multipart upload, bucket listing, delete). A Drive-backed account has no
++  // bucket or credentials to build an S3Client from, so these fail clearly instead of silently.
+   const need = (id) => {
+     const account = accounts.get(id)
+     if (!account || account.status !== 'ready') {
+       const why = account?.status === 'disabled' ? 'is disabled' : account?.status === 'misconfigured' ? 'is misconfigured' : 'is not configured'
+       throw new HttpError(409, `Storage account "${id}" ${why}.`)
+     }
++    if (account.type === 'drive') throw new HttpError(400, 'This operation is not supported for a Google Drive storage account.')
+     if (!clients.has(id)) clients.set(id, clientFactory(account))
+     return { account, client: clients.get(id) }
+   }
+@@ -93,7 +99,9 @@ export function createStorage(storageConfig, { clientFactory = defaultClientFact
+         if (!room(account)) throw new HttpError(409, `Storage account "${accountId}" has no room left for this file (limit reached).`)
+         return account
+       }
+-      const candidates = storageConfig.accounts.filter((a) => a.status === 'ready' && room(a))
++      // Drive is never auto-picked for a new upload: videos land there by registering a pasted link
++      // (createVideoAsset), not through the multipart/single upload flow this method serves.
++      const candidates = storageConfig.accounts.filter((a) => a.status === 'ready' && a.type !== 'drive' && room(a))
+       if (!candidates.length) {
+         throw new HttpError(this.isConfigured() ? 409 : 503, this.isConfigured()
+           ? 'No storage account has room left for this file. Free up space or raise the storage limit.'
+@@ -141,6 +149,7 @@ export function createStorage(storageConfig, { clientFactory = defaultClientFact
+     // A (possibly partial) read of an object for the streaming proxy. `range` is an HTTP Range value like "bytes=0-99".
+     // Returns the body stream plus the headers needed to answer the viewer; nothing is buffered in memory.
+     async getObject(id, { key, range }) {
++      if (accounts.get(id)?.type === 'drive') return drive().getObject(key, range)
+       const out = await send(id, new GetObjectCommand({ Bucket: need(id).account.bucket, Key: key, Range: range }), 'read a video file')
+       return { body: out.Body, contentLength: Number(out.ContentLength), contentRange: out.ContentRange, contentType: out.ContentType }
+     },
+@@ -181,6 +190,7 @@ export function createStorage(storageConfig, { clientFactory = defaultClientFact
+ 
+     // Returns { size, contentType } or null when the object does not exist.
+     async head(id, { key }) {
++      if (accounts.get(id)?.type === 'drive') return drive().head(key)
+       try {
+         const out = await need(id).client.send(new HeadObjectCommand({ Bucket: need(id).account.bucket, Key: key }))
+         return { size: Number(out.ContentLength), contentType: out.ContentType }
+@@ -191,8 +201,12 @@ export function createStorage(storageConfig, { clientFactory = defaultClientFact
+     },
+ 
+     // Deleting a key that is already gone succeeds (S3 semantics), so this is safe to retry.
+-    deleteObject: (id, { key }) =>
+-      send(id, new DeleteObjectCommand({ Bucket: need(id).account.bucket, Key: key }), 'delete a video file'),
++    // The Drive account only ever has Viewer access to its folder, so there is nothing this app can delete
++    // there; removing a Drive-backed video removes just its metadata record (the file stays in Drive).
++    deleteObject: (id, { key }) => {
++      if (accounts.get(id)?.type === 'drive') return Promise.resolve()
++      return send(id, new DeleteObjectCommand({ Bucket: need(id).account.bucket, Key: key }), 'delete a video file')
++    },
+ 
+     // Live usage straight from the bucket (bounded so a huge bucket cannot stall the API).
+     async liveUsage(id, { prefix = 'movies/', maxPages = 20 } = {}) {
+diff --git a/server/test/storage.test.js b/server/test/storage.test.js
+index 12ed153..142ebf8 100644
+--- a/server/test/storage.test.js
++++ b/server/test/storage.test.js
+@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
+ import { loadStorageConfig, publicAccount } from '../src/storage/config.js'
+ import { buildObjectKey, contentTypeFor, planUpload, sanitizeFileName } from '../src/storage/keys.js'
+ import { createStorage, mapS3Error } from '../src/storage/index.js'
++import { extractDriveFileId } from '../src/storage/drive.js'
+ import { storageAlert } from '../src/storage/usage.js'
+ import { loadConfig } from '../src/config.js'
+ import { HttpError } from '../src/utils/httpError.js'
+@@ -17,15 +18,15 @@ const make = (env = {}) => {
+ }
+ 
+ describe('storage configuration', () => {
+-  it('works with only Account 1 configured; Account 2 is simply not configured', () => {
++  it('works with only Account 1 configured; Account 2 (and Drive) are simply not configured', () => {
+     const c = loadStorageConfig(ENV_ACCOUNT1)
+-    assert.deepEqual(c.accounts.map((a) => [a.id, a.status]), [['account1', 'ready'], ['account2', 'not_configured']])
++    assert.deepEqual(c.accounts.map((a) => [a.id, a.status]), [['account1', 'ready'], ['account2', 'not_configured'], ['drive', 'not_configured']])
+   })
+ 
+   it('reads two independent accounts with their own bucket, region and credentials', () => {
+     const c = loadStorageConfig({ ...ENV_ACCOUNT1, ...ENV_ACCOUNT2 })
+     assert.deepEqual(c.accounts.map((a) => [a.bucket, a.region, a.accessKeyId]), [
+-      ['cineverse-videos-one', 'ap-south-1', 'AKIATESTACCOUNT1'], ['cineverse-videos-two', 'us-east-1', 'AKIATESTACCOUNT2']])
++      ['cineverse-videos-one', 'ap-south-1', 'AKIATESTACCOUNT1'], ['cineverse-videos-two', 'us-east-1', 'AKIATESTACCOUNT2'], ['drive', null, null]])
+   })
+ 
+   it('marks a half-configured account as misconfigured (with reasons) instead of crashing', () => {
+@@ -220,3 +221,77 @@ describe('S3 operations (fake S3 below the real SDK)', () => {
+     assert.deepEqual(fake.callsTo('HeadObjectCommand').map((c) => [c.account, c.input.Bucket]), [['account1', 'cineverse-videos-one'], ['account2', 'cineverse-videos-two']])
+   })
+ })
++
++describe('Google Drive storage account', () => {
++  const ENV_DRIVE = {
++    GOOGLE_SERVICE_ACCOUNT_EMAIL: 'bot@cinevo-x.iam.gserviceaccount.com',
++    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----\n',
++    GOOGLE_DRIVE_FOLDER_ID: 'FOLDER123',
++  }
++
++  // In-memory stand-in for the Drive client, plugged in via driveClientFactory exactly like fakeS3's
++  // clientFactory - no network, no real google-auth-library JWT signing.
++  function fakeDrive(files = new Map()) {
++    return () => ({
++      async head(fileId) {
++        const f = files.get(fileId)
++        return f ? { size: f.size, contentType: f.contentType } : null
++      },
++      async getObject(fileId, range) {
++        const f = files.get(fileId)
++        if (!f) throw new HttpError(400, 'No file exists at that Google Drive link/ID.')
++        return { body: f.body, contentLength: f.size, contentRange: range ? `bytes 0-${f.size - 1}/${f.size}` : undefined, contentType: f.contentType }
++      },
++    })
++  }
++
++  it('extracts a file id from every common link shape, and passes a bare id through', () => {
++    assert.equal(extractDriveFileId('https://drive.google.com/file/d/1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ/view?usp=drive_link'), '1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ')
++    assert.equal(extractDriveFileId('https://drive.google.com/open?id=1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ'), '1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ')
++    assert.equal(extractDriveFileId('1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ'), '1R9D0LmQh_IpaJoFXWbvgYAmJrBM3kcEJ')
++  })
++
++  it('is appended as a third account, separate from the S3 upload slots', () => {
++    const c = loadStorageConfig({ ...ENV_ACCOUNT1, ...ENV_DRIVE })
++    const d = c.accounts.find((a) => a.id === 'drive')
++    assert.equal(d.status, 'ready')
++    assert.equal(d.bucket, 'drive')
++    assert.equal(d.type, 'drive')
++  })
++
++  it('reports each missing setting instead of crashing', () => {
++    const c = loadStorageConfig({ GOOGLE_SERVICE_ACCOUNT_EMAIL: 'bot@cinevo-x.iam.gserviceaccount.com' })
++    const d = c.accounts.find((a) => a.id === 'drive')
++    assert.equal(d.status, 'misconfigured')
++    assert.ok(d.problems.some((p) => p.includes('GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY')))
++    assert.ok(d.problems.some((p) => p.includes('GOOGLE_DRIVE_FOLDER_ID')))
++  })
++
++  it('serves head() and getObject() through the fake Drive client, range included', async () => {
++    const files = new Map([['FILE1', { size: 1000, contentType: 'video/mp4', body: 'fake-stream' }]])
++    const storage = createStorage(loadStorageConfig(ENV_DRIVE), { driveClientFactory: fakeDrive(files) })
++    assert.deepEqual(await storage.head('drive', { key: 'FILE1' }), { size: 1000, contentType: 'video/mp4' })
++    assert.equal(await storage.head('drive', { key: 'MISSING' }), null)
++    const read = await storage.getObject('drive', { key: 'FILE1', range: 'bytes=0-99' })
++    assert.equal(read.contentRange, 'bytes 0-999/1000')
++  })
++
++  it('is never auto-picked for a new upload (choose() skips it even though Drive itself is "ready")', () => {
++    const storage = createStorage(loadStorageConfig(ENV_DRIVE), { driveClientFactory: fakeDrive() })
++    // No S3 account is configured, so there is nowhere for choose() to put a new upload - Drive does not
++    // count as a candidate even though its own status is "ready" (it just isn't ready for uploads).
++    assert.throws(() => storage.choose({ fileSize: 10 }), /room left|not configured/)
++  })
++
++  it('rejects S3-only operations (no bucket or credentials exist for Drive)', () => {
++    const storage = createStorage(loadStorageConfig(ENV_DRIVE), { driveClientFactory: fakeDrive() })
++    // presignPut reads the bucket name synchronously before signing, so this throws immediately rather
++    // than returning a rejected promise.
++    assert.throws(() => storage.presignPut('drive', { key: 'x', contentType: 'video/mp4' }), /not supported for a Google Drive/)
++  })
++
++  it('deleting a Drive-backed object is a no-op (Viewer-only access): removes nothing, throws nothing', async () => {
++    const storage = createStorage(loadStorageConfig(ENV_DRIVE), { driveClientFactory: fakeDrive() })
++    await storage.deleteObject('drive', { key: 'FILE1' })
++  })
++})
+diff --git a/server/src/storage/drive.js b/server/src/storage/drive.js
+new file mode 100644
+index 0000000..677151a
+--- /dev/null
++++ b/server/src/storage/drive.js
+@@ -0,0 +1,140 @@
++// Google Drive as a read-only video source ("storage account" id "drive").
++//
++// A service account (its own Google identity, not a person's login) is given Viewer access to ONE Drive
++// folder. Videos registered against this account are streamed straight from Drive through our own
++// /api/stream proxy (see services/playback.js), so PLAYBACK_DELIVERY=signed/cloudfront never apply to them
++// and no bucket, multipart upload or presigned URL exists for this "account" - only `head` (metadata) and
++// `getObject` (range read) are supported, which is all the proxy path needs.
++import { JWT } from 'google-auth-library'
++import { HttpError } from '../utils/httpError.js'
++
++const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly'
++const FILES_API = 'https://www.googleapis.com/drive/v3/files'
++
++// Accepts a raw Drive file id, or any of the common link shapes a person pastes from "Share" / the address
++// bar, and returns just the id. Unrecognised input is returned unchanged (and will simply 404 against Drive,
++// which is a clearer error than guessing wrong).
++export function extractDriveFileId(input) {
++  const v = String(input ?? '').trim()
++  const patterns = [
++    /\/file\/d\/([a-zA-Z0-9_-]{10,})/, // https://drive.google.com/file/d/<id>/view
++    /[?&]id=([a-zA-Z0-9_-]{10,})/, // https://drive.google.com/open?id=<id>  or  ...&id=<id>
++    /\/folders\/([a-zA-Z0-9_-]{10,})/, // folder links, in case one is pasted by mistake
++  ]
++  for (const re of patterns) {
++    const m = re.exec(v)
++    if (m) return m[1]
++  }
++  return v
++}
++
++// Reads GOOGLE_* env vars into an account object with the same shape createStorage() expects (bucket,
++// region, limitBytes, cloudfront, ...), so the rest of the storage module, the admin API and
++// storedInConfiguredBucket() all work on it unchanged. `bucket` is the fixed literal "drive": there is no
++// real bucket, but VideoAsset.storage.bucket is required, and this is what an admin must send back so a
++// record can only ever point at THIS account's folder, never somewhere unconfigured.
++export function loadDriveAccount(env = process.env) {
++  const email = (env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '').trim()
++  const privateKey = (env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim()
++  const folderId = extractDriveFileId(env.GOOGLE_DRIVE_FOLDER_ID || '')
++  const declared = Boolean(email || privateKey || folderId)
++
++  const problems = []
++  if (declared) {
++    if (!email) problems.push('GOOGLE_SERVICE_ACCOUNT_EMAIL is missing')
++    else if (!/^[^@\s]+@[^@\s]+\.iam\.gserviceaccount\.com$/i.test(email)) problems.push('GOOGLE_SERVICE_ACCOUNT_EMAIL does not look like a service account email')
++    if (!privateKey) problems.push('GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY is missing')
++    else if (!/-----BEGIN PRIVATE KEY-----/.test(privateKey)) problems.push('GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY must be a PEM private key')
++    if (!folderId) problems.push('GOOGLE_DRIVE_FOLDER_ID is missing')
++  }
++
++  const limitGb = env.GOOGLE_DRIVE_STORAGE_LIMIT_GB === undefined || env.GOOGLE_DRIVE_STORAGE_LIMIT_GB === '' ? 0 : Number(env.GOOGLE_DRIVE_STORAGE_LIMIT_GB)
++  if (!Number.isFinite(limitGb) || limitGb < 0) problems.push('GOOGLE_DRIVE_STORAGE_LIMIT_GB must be a number of GB (0 = no Cinevo-X-side limit)')
++
++  let status = 'not_configured'
++  if (declared) {
++    if ((env.GOOGLE_DRIVE_ENABLED || '').toLowerCase() === 'false') status = 'disabled'
++    else status = problems.length ? 'misconfigured' : 'ready'
++  }
++
++  return {
++    id: 'drive',
++    type: 'drive',
++    label: env.GOOGLE_DRIVE_LABEL || 'Google Drive',
++    status,
++    problems,
++    region: null,
++    bucket: 'drive', // fixed literal; see comment above
++    endpoint: null,
++    forcePathStyle: false,
++    limitBytes: Number.isFinite(limitGb) && limitGb > 0 ? Math.floor(limitGb * 1024 ** 3) : 0,
++    accessKeyId: null,
++    secretAccessKey: null,
++    cloudfront: { status: 'not_configured', problems: [] },
++    // Drive-specific, used only by createDriveClient():
++    email,
++    privateKey,
++    folderId,
++  }
++}
++
++const isNotFound = (status) => status === 404
++const isForbidden = (status) => status === 401 || status === 403
++
++function mapDriveError(status, body, action) {
++  if (isNotFound(status)) return new HttpError(400, 'No file exists at that Google Drive link/ID, or it is outside the configured folder.')
++  if (isForbidden(status)) return new HttpError(502, 'Google Drive rejected the request. Check that the folder is shared with the service account as Viewer.')
++  console.error(`Google Drive error while trying to ${action}: HTTP ${status} ${body}`.slice(0, 2000))
++  return new HttpError(502, `Google Drive service error (HTTP ${status}). Try again in a moment.`)
++}
++
++// One client per configured drive account (there is only ever one: "drive"). Mints and caches its own
++// access token (google-auth-library refreshes it automatically before it expires).
++export function createDriveClient(account) {
++  if (!account || account.status !== 'ready') {
++    return {
++      async head() { throw new HttpError(409, 'Google Drive storage is not configured.') },
++      async getObject() { throw new HttpError(409, 'Google Drive storage is not configured.') },
++    }
++  }
++
++  const jwt = new JWT({ email: account.email, key: account.privateKey, scopes: [DRIVE_SCOPE] })
++  const authHeader = async () => {
++    const { Authorization } = await jwt.getRequestHeaders()
++    return Authorization
++  }
++
++  return {
++    // Metadata lookup used both to register a video (createVideoAsset -> storage.head) and to serve
++    // HEAD /api/stream. Confirms the file is inside the configured folder, so a service account that can
++    // technically see other files it was shared on can never be used to stream them through this app.
++    async head(fileId) {
++      const auth = await authHeader()
++      const url = `${FILES_API}/${encodeURIComponent(fileId)}?fields=id,name,size,mimeType,parents,trashed&supportsAllDrives=true`
++      const res = await fetch(url, { headers: { Authorization: auth } })
++      if (!res.ok) {
++        if (isNotFound(res.status)) return null
++        throw mapDriveError(res.status, await res.text().catch(() => ''), 'look up a video file')
++      }
++      const meta = await res.json()
++      if (meta.trashed) return null
++      if (account.folderId && !(meta.parents || []).includes(account.folderId)) return null
++      return { size: Number(meta.size ?? 0), contentType: meta.mimeType || 'video/mp4' }
++    },
++
++    // A (possibly partial) read of a Drive file for the streaming proxy, mirroring storage.getObject()'s
++    // shape exactly (body/contentLength/contentRange/contentType) so streamController.js needs no changes.
++    async getObject(fileId, range) {
++      const auth = await authHeader()
++      const url = `${FILES_API}/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`
++      const res = await fetch(url, { headers: { Authorization: auth, ...(range ? { Range: range } : {}) } })
++      if (!res.ok || !res.body) throw mapDriveError(res.status, await res.text().catch(() => ''), 'read a video file')
++      return {
++        body: res.body,
++        contentLength: Number(res.headers.get('content-length')),
++        contentRange: res.headers.get('content-range') || undefined,
++        contentType: res.headers.get('content-type') || 'video/mp4',
++      }
++    },
++  }
++}
