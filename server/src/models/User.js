@@ -25,6 +25,8 @@ const userSchema = new mongoose.Schema(
     // sessions stop working immediately.
     tokenVersion: { type: Number, default: 0 },
     passwordChangedAt: Date,
+    // Sessions that logged out before their token expired. A copy of such a token no longer works.
+    revokedSessions: { type: [{ _id: false, jti: String, expiresAt: Date }], default: [] },
     // Password reset: only the SHA-256 of the emailed token is stored.
     passwordResetTokenHash: { type: String, select: false, index: { sparse: true } },
     passwordResetExpiresAt: { type: Date, select: false },
@@ -45,6 +47,6 @@ const userSchema = new mongoose.Schema(
 
 userSchema.index({ createdAt: -1 })
 userSchema.index({ lastLoginAt: -1 })
-cleanJson(userSchema, ['passwordHash', 'tokenVersion', 'passwordResetTokenHash', 'passwordResetExpiresAt'])
+cleanJson(userSchema, ['passwordHash', 'tokenVersion', 'revokedSessions', 'passwordResetTokenHash', 'passwordResetExpiresAt'])
 
 export const User = mongoose.models.User || mongoose.model('User', userSchema)

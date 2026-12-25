@@ -19,7 +19,11 @@ export const authenticate = (config) => async (req, _res, next) => {
       const payload = verifySessionToken(token, config)
       if (isValidObjectId(payload.sub)) {
         const user = await User.findById(payload.sub)
-        if (user && user.status === 'active' && user.tokenVersion === payload.tv) req.user = user
+        const revoked = user?.revokedSessions?.some((s) => s.jti === payload.jti)
+        if (user && user.status === 'active' && user.tokenVersion === payload.tv && !revoked) {
+          req.user = user
+          req.session = payload
+        }
       }
     } catch (err) {
       // Bad, expired or forged token: treat as signed out. Database errors must not be swallowed.

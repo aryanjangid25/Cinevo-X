@@ -30,5 +30,8 @@ services:
       - key: COOKIE_SAMESITE
         value: lax
       # Number of proxies in front of the API. Check it after deploying: docs/DEPLOYMENT.md, step 5.
+      # Same value as PROXY_SECRET on Vercel (docs/DEPLOYMENT.md, step 5).
+      - key: PROXY_SECRET
+        sync: false
       - key: TRUST_PROXY
         value: "1"

@@ -45,6 +45,12 @@ Limitation: the Render URL stays public. With `TRUST_PROXY` above the number of 
 someone calling it directly could forge `X-Forwarded-For` and get round the per-IP limits. Repeat the check against
 the Render URL with a header (`curl -H "X-Forwarded-For: 1.2.3.4" .../api/health`); `req.ip` should not be `1.2.3.4`.
 
+### Visitor addresses through Vercel
+Requests that come through Vercel reach the API from Vercel's addresses, so per-IP limits can be shared by many
+visitors. To count each visitor separately, create one long random value and set it as `PROXY_SECRET` in **both**
+Vercel (Project > Settings > Environment Variables) and Render, then redeploy both. `middleware.js` then sends the
+visitor's address with that secret; the API ignores the address without it. Leave it unset to keep the old behaviour.
+
 ## 6. First admin and categories
 Run locally, with `server/.env` pointing at the production database:
 

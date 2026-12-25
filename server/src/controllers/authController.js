@@ -1,7 +1,7 @@
 import { User } from '../models/index.js'
 import { HttpError } from '../utils/httpError.js'
 import {
-  clearSessionCookie, createResetToken, hashPassword, setSessionCookie, sha256, verifyPassword,
+  clearSessionCookie, createResetToken, hashPassword, setDeviceCookie, setSessionCookie, sha256, verifyPassword,
 } from '../services/auth.js'
 import { bodyOf } from '../validators/common.js'
 import { signOutSockets } from '../realtime/social.js'
@@ -15,6 +15,7 @@ export const register = (config) => async (req, res) => {
   // Role, status and every other field are fixed here, never taken from the request body.
   const user = await User.create({ name, email, passwordHash: await hashPassword(password, config), lastLoginAt: new Date() })
   setSessionCookie(res, user, config)
+  setDeviceCookie(res, email, config)
   res.status(201).json({ user })
 }
 
@@ -27,12 +28,24 @@ export const login = (config) => async (req, res) => {
   user.lastLoginAt = new Date()
   await User.updateOne({ _id: user._id }, { lastLoginAt: user.lastLoginAt })
   setSessionCookie(res, user, config)
+  setDeviceCookie(res, email, config)
   res.json({ user })
 }
 
 export const logout = (config) => async (req, res) => {
   clearSessionCookie(res, config)
-  if (req.user) await signOutSockets(req.user._id)
+  if (req.user) {
+    const { jti, exp } = req.session
+    if (jti) {
+      // Revoke this session only; other devices stay signed in. Entries are dropped once the token has expired anyway.
+      await User.updateOne({ _id: req.user._id }, { $pull: { revokedSessions: { expiresAt: { $lt: new Date() } } } })
+      await User.updateOne({ _id: req.user._id }, { $push: { revokedSessions: { jti, expiresAt: new Date(exp * 1000) } } })
+    } else {
+      // A token from before sessions had names cannot be singled out, so end them all.
+      await User.updateOne({ _id: req.user._id }, { $inc: { tokenVersion: 1 } })
+    }
+    await signOutSockets(req.user._id) // devices that are still signed in reconnect by themselves
+  }
   res.status(204).end()
 }
 

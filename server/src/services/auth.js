@@ -27,6 +27,7 @@ export const signSessionToken = (user, config) =>
     algorithm: ALGORITHM,
     issuer: ISSUER,
     subject: String(user._id ?? user.id),
+    jwtid: randomBytes(16).toString('hex'), // names this one session, so logout can revoke it
     expiresIn: `${config.auth.sessionDays}d`,
   })
 
@@ -49,6 +50,26 @@ export const setSessionCookie = (res, user, config) =>
   })
 
 export const clearSessionCookie = (res, config) => res.clearCookie(config.auth.cookieName, cookieBase(config))
+
+// ---- known-device cookie ----
+// Set after a successful sign-in. It grants no access: it only says "this browser has signed in to this account
+// before", so that other people's wrong guesses cannot lock its owner out.
+const DEVICE_COOKIE = 'cv_device'
+const DEVICE_DAYS = 90
+
+export const setDeviceCookie = (res, email, config) =>
+  res.cookie(DEVICE_COOKIE, jwt.sign({}, config.auth.jwtSecret, { algorithm: ALGORITHM, audience: 'device', subject: sha256(email), expiresIn: `${DEVICE_DAYS}d` }), {
+    ...cookieBase(config), path: '/api/auth', maxAge: DEVICE_DAYS * 24 * 60 * 60 * 1000,
+  })
+
+export const isKnownDevice = (req, email, config) => {
+  try {
+    jwt.verify(req.cookies?.[DEVICE_COOKIE] ?? '', config.auth.jwtSecret, { algorithms: [ALGORITHM], audience: 'device', subject: sha256(email) })
+    return true
+  } catch {
+    return false
+  }
+}
 
 // ---- password reset tokens ----
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex')
