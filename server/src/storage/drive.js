@@ -101,10 +101,7 @@ export function createDriveClient(account) {
   }
 
   const jwt = new JWT({ email: account.email, key: account.privateKey, scopes: [DRIVE_SCOPE] })
-  const authHeader = async () => {
-    const { Authorization } = await jwt.getRequestHeaders()
-    return Authorization
-  }
+  const authHeader = async () => (await jwt.getRequestHeaders()).get('authorization')
 
   return {
     // Metadata lookup used both to register a video (createVideoAsset -> storage.head) and to serve
