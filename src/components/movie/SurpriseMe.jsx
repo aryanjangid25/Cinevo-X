@@ -160,12 +160,12 @@ function Loading() {
   )
 }
 
-// New films based on up to five the viewer watched or saved. Returns null when there is nothing to go on.
+// New films based on up to five from the viewer's list, ratings and history. Returns null when there is nothing to go on.
 async function fromMyFilms(signal) {
   const { basedOn, results } = await api('/recommendations/surprise', { signal })
   if (!results.length) return null
   const count = basedOn.length === 1 ? '1 film' : `${basedOn.length} films`
-  return { list: results, note: `Based on ${count} you watched or saved: ${basedOn.map((f) => f.title).join(', ')}` }
+  return { list: results, note: `Based on ${count} from your list, ratings and history: ${basedOn.map((f) => f.title).join(', ')}` }
 }
 
 async function anyMovie(signal) {

@@ -6,13 +6,22 @@ const docs = (...ids) => ids.map((tmdbId) => ({ tmdbId, title: `Film ${tmdbId}` 
 const film = (id, genre = 1) => ({ id, genres: [{ id: genre }], overview: '' })
 
 describe('surprise me', () => {
-  it('uses five films, mixing watched and saved', () => {
-    const seeds = chooseSeeds(docs(1, 2, 3, 4, 5), docs(6, 7, 8))
-    assert.deepEqual(seeds.map((s) => [s.tmdbId, s.source]), [[1, 'watched'], [6, 'saved'], [2, 'watched'], [7, 'saved'], [3, 'watched']])
+  const picked = (seeds) => seeds.map((s) => [s.tmdbId, s.source])
+
+  it('uses five films, giving My List more places than watching', () => {
+    const seeds = chooseSeeds(docs(1, 2, 3, 4, 5), docs(6, 7, 8, 9))
+    assert.deepEqual(picked(seeds), [[6, 'saved'], [7, 'saved'], [8, 'saved'], [1, 'watched'], [2, 'watched']])
+    assert.ok(seeds[0].weight > seeds[3].weight)
+  })
+
+  it('never uses a film rated 1 or 2 stars, and prefers liked ones over merely watched', () => {
+    const rated = [{ tmdbId: 6, movieTitle: 'Film 6', rating: 1 }, { tmdbId: 1, movieTitle: 'Film 1', rating: 2 }, { tmdbId: 20, movieTitle: 'Film 20', rating: 5 }]
+    assert.deepEqual(picked(chooseSeeds(docs(1, 2), docs(6, 7), rated)), [[7, 'saved'], [20, 'liked'], [2, 'watched']])
   })
 
   it('uses whatever there is when there are fewer than five, without repeats', () => {
     assert.deepEqual(chooseSeeds(docs(1), docs(1, 2)).map((s) => s.tmdbId), [1, 2])
+    assert.equal(chooseSeeds([], docs(1, 2, 3, 4, 5, 6)).length, 5)
     assert.deepEqual(chooseSeeds([], []), [])
   })
 
