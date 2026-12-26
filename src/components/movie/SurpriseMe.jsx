@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { LoaderCircle, Shuffle } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Shuffle, Sparkles, Star } from 'lucide-react'
 import Poster from './Poster'
 import Button from '../ui/Button'
 import Modal from '../ui/Modal'
@@ -8,61 +7,156 @@ import { useAuth } from '../../context/AuthContext'
 import { api, isAbort } from '../../lib/api'
 
 const RANDOM_PAGES = 100 // "completely random" draws from the 2,000 most popular films
-let lastPick = null // so two clicks in a row never open the same film
 
 const CARDS = 5
-const LAPS = 3 // times the highlight goes round before it settles
+const LAPS = 2 // times the highlight goes round before it settles
 
-// A random handful of different films, one of which is the winner.
+// Films already offered in this browser, oldest first, so that new hands can avoid them (even after a reload).
+const SHOWN_KEY = 'surprise-shown'
+const SHOWN_LIMIT = 300
+let shown = null
+
+function shownBefore() {
+  if (shown) return shown
+  try { shown = JSON.parse(localStorage.getItem(SHOWN_KEY)) } catch { /* storage blocked or damaged */ }
+  if (!Array.isArray(shown)) shown = []
+  return shown
+}
+
+function remember(ids) {
+  shown = [...shownBefore().filter((id) => !ids.includes(id)), ...ids].slice(-SHOWN_LIMIT)
+  try { localStorage.setItem(SHOWN_KEY, JSON.stringify(shown)) } catch { /* remembered until the page closes */ }
+}
+
+// Five films, never-offered ones first (in random order). Only when those run out do the
+// ones offered longest ago come back. One of the five is the winner.
 function deal(list) {
-  const pool = list.filter((m) => m.id !== lastPick)
-  const movies = []
-  while (movies.length < CARDS && pool.length) movies.push(...pool.splice(Math.floor(Math.random() * pool.length), 1))
+  const before = shownBefore()
+  const movies = list
+    .map((movie) => ({ movie, age: before.indexOf(movie.id), luck: Math.random() }))
+    .sort((a, b) => a.age - b.age || a.luck - b.luck)
+    .slice(0, CARDS)
+    .map((entry) => entry.movie)
+  remember(movies.map((m) => m.id))
   return { movies, winner: Math.floor(Math.random() * movies.length) }
 }
 
-// The cards, with a highlight that slows down and stops on the winner.
-function Shuffler({ movies, winner, onAgain, busy }) {
+// The cards, with a highlight that slows down and stops on the winner before its details open.
+function CardPick({ movies, winner, onDone }) {
   const last = LAPS * movies.length + winner
   const [step, setStep] = useState(() => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? last : 0))
-  const done = step >= last
+  const landed = step >= last
   const active = step % movies.length
-  const movie = movies[winner]
 
+  // Once it lands, the winner stays lit for a moment.
   useEffect(() => {
-    if (done) return undefined
-    const timer = setTimeout(() => setStep(step + 1), 70 + 260 * (step / last) ** 3)
+    const timer = setTimeout(landed ? onDone : () => setStep(step + 1), landed ? 700 : 70 + 230 * (step / last) ** 3)
     return () => clearTimeout(timer)
-  }, [step, last, done])
+  }, [step, last, landed, onDone])
 
   return (
-    <>
-      <ul className="grid grid-cols-5 gap-2 py-3 sm:gap-3">
+    <div className="flex min-h-72 flex-col items-center justify-center gap-6">
+      <ul className="grid w-full grid-cols-5 gap-2 sm:gap-3" aria-hidden="true">
         {movies.map((m, i) => (
           <li key={m.id} className="card-in min-w-0" style={{ animationDelay: `${i * 60}ms` }}>
-            <Link to={`/movie/${m.id}`} aria-label={m.title} title={m.title} inert={!done}
-              className={`block aspect-[2/3] overflow-hidden rounded-lg ring-2 transition duration-200 ${i === active ? 'scale-110 ring-amber shadow-lg shadow-amber/25' : 'ring-transparent'} ${i !== active ? (done ? 'opacity-75 hover:opacity-100' : 'opacity-60') : ''}`}>
+            <div className={`aspect-[2/3] overflow-hidden rounded-lg ring-2 transition duration-200 ${i === active ? 'scale-110 ring-amber shadow-lg shadow-amber/20' : `ring-transparent ${landed ? 'opacity-30' : 'opacity-60'}`}`}>
               <Poster movie={m} sizes="120px" priority />
-            </Link>
-            {done && <p className="mt-3 line-clamp-2 text-center text-xs text-muted" aria-hidden="true">{m.title}</p>}
+            </div>
           </li>
         ))}
       </ul>
-      <p className="mt-3 min-h-14 text-center" aria-live="polite">
-        {done ? (
-          <>
-            <span className="block text-sm text-muted">Tonight&apos;s pick</span>
-            <span className="block text-lg font-bold text-amber">{movie.title}</span>
-            {movie.match > 0 && <span className="block text-sm font-bold text-cream">{movie.match}% similar</span>}
-            {movie.reason && <span className="block text-xs text-muted">{movie.reason}</span>}
-          </>
-        ) : <span className="text-sm text-muted">Picking a movie…</span>}
-      </p>
-      <div className="mt-4 flex flex-wrap justify-center gap-3">
-        <Button to={`/movie/${movie.id}`} className={done ? '' : 'invisible'}>View details</Button>
-        <Button variant="secondary" onClick={onAgain} disabled={!done || busy}><Shuffle size={16} aria-hidden="true" /> Pick again</Button>
+      <p role="status" className="text-sm text-muted">{landed ? movies[winner].title : 'Picking a movie…'}</p>
+    </div>
+  )
+}
+
+// One film shown in full, with the other suggestions underneath to choose from.
+function Suggestions({ movies, winner, onAgain, busy }) {
+  const [selected, setSelected] = useState(winner)
+  const movie = movies[selected]
+  const facts = [movie.year, movie.genres?.slice(0, 2).map((g) => g.name).join(', ')].filter(Boolean)
+
+  return (
+    <div className="card-in">
+      <div key={movie.id} className="card-in flex gap-4 sm:gap-6" aria-live="polite">
+        <div className="aspect-[2/3] w-28 shrink-0 self-start overflow-hidden rounded-xl ring-1 ring-white/10 sm:w-44">
+          <Poster movie={movie} sizes="180px" priority />
+        </div>
+        <div className="flex min-w-0 flex-col">
+          {movie.reason && <p className="text-xs text-muted">{movie.reason}</p>}
+          <h3 className="mt-1 text-xl font-extrabold leading-tight sm:text-2xl">{movie.title}</h3>
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted sm:text-sm">
+            {movie.rating > 0 && (
+              <span className="flex items-center gap-1 font-bold text-cream">
+                <Star size={14} className="fill-amber text-amber" aria-hidden="true" /> {movie.rating.toFixed(1)}
+              </span>
+            )}
+            {facts.map((fact) => <span key={fact}>{fact}</span>)}
+          </p>
+          {movie.match > 0 && (
+            <div className="mt-3 max-w-56">
+              <p className="text-xs font-bold text-amber">{movie.match}% similar</p>
+              <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+                <div className="bar-grow h-full rounded-full bg-amber" style={{ width: `${movie.match}%` }} />
+              </div>
+            </div>
+          )}
+          {movie.overview && <p className="mt-3 hidden text-sm leading-relaxed text-cream/80 sm:line-clamp-3">{movie.overview}</p>}
+        </div>
       </div>
+      {movie.overview && <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-cream/80 sm:hidden">{movie.overview}</p>}
+
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:flex">
+        <Button to={`/movie/${movie.id}`}>View details</Button>
+        <Button variant="secondary" onClick={onAgain} disabled={busy}><Shuffle size={16} aria-hidden="true" /> Shuffle</Button>
+      </div>
+
+      {movies.length > 1 && (
+        <div className="mt-6 border-t border-line pt-4">
+          <h4 className="text-sm font-bold">More suggestions</h4>
+          <ul className="mt-3 grid grid-cols-5 gap-2 sm:flex sm:gap-3">
+            {movies.map((m, i) => (
+              <li key={m.id} className="min-w-0 sm:w-20">
+                <button type="button" onClick={() => setSelected(i)} aria-label={m.title} aria-pressed={i === selected} title={m.title}
+                  className={`block aspect-[2/3] w-full overflow-hidden rounded-lg ring-2 transition ${i === selected ? 'ring-amber' : 'opacity-60 ring-transparent hover:opacity-100'}`}>
+                  <Poster movie={m} sizes="110px" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Reveal(props) {
+  const [picked, setPicked] = useState(false)
+  const done = useCallback(() => setPicked(true), [])
+  if (!picked) return <CardPick {...props} onDone={done} />
+  return (
+    <>
+      <Suggestions {...props} />
+      {props.note && <p className="mt-4 text-xs text-muted">{props.note}</p>}
     </>
+  )
+}
+
+// The shape of a suggestion, shown while one is being found.
+function Loading() {
+  return (
+    <div role="status" aria-label="Finding movies" className="animate-pulse">
+      <div className="flex gap-4 sm:gap-6">
+        <div className="aspect-[2/3] w-28 shrink-0 rounded-xl bg-raised sm:w-44" />
+        <div className="flex-1 space-y-3 pt-2">
+          <div className="h-3 w-1/3 rounded bg-raised" />
+          <div className="h-6 w-3/4 rounded bg-raised" />
+          <div className="h-3 w-1/2 rounded bg-raised" />
+          <div className="h-16 rounded bg-raised" />
+        </div>
+      </div>
+      <div className="mt-5 h-11 rounded-lg bg-raised sm:w-64" />
+    </div>
   )
 }
 
@@ -107,7 +201,6 @@ export default function SurpriseMe() {
       const list = similar?.list ?? await anyMovie(controller.signal)
       const next = deal(list)
       if (!next.movies.length) throw new Error('No movie found. Please try again.')
-      lastPick = next.movies[next.winner].id
       const fallback = wanted === 'history' ? 'Watch or save a few films to get personal picks. Here are some random ones.' : ''
       setHand({ ...next, note: similar?.note ?? fallback })
       setRound((n) => n + 1)
@@ -131,40 +224,27 @@ export default function SurpriseMe() {
 
   const tab = (value, label, disabled = false) => (
     <button type="button" onClick={() => pick(value)} disabled={disabled} aria-pressed={mode === value}
-      className={`flex-1 rounded-md px-1 py-2 text-xs font-bold transition sm:px-3 sm:text-sm disabled:cursor-not-allowed disabled:opacity-40 ${mode === value ? 'bg-amber text-ink' : 'text-muted hover:text-cream'}`}>
+      className={`flex-1 rounded-md px-1 py-2 text-xs font-bold transition sm:px-3 sm:text-sm disabled:cursor-not-allowed disabled:opacity-40 ${mode === value ? 'bg-white/10 text-cream shadow-sm' : 'text-muted hover:text-cream'}`}>
       {label}
     </button>
   )
 
   return (
     <>
-      {/* A "?" circle floating above the page. Hover or keyboard focus opens it into the full button. */}
-      <button type="button" onClick={start} aria-haspopup="dialog" aria-label="Surprise me"
-        className="group card-in fixed bottom-5 right-5 z-40 flex h-14 min-w-14 items-center justify-center rounded-full bg-gradient-to-r from-amber to-ember font-bold text-ink shadow-xl shadow-amber/30 ring-1 ring-white/30 transition hover:brightness-110 active:scale-95">
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-amber motion-safe:animate-[pulse-ring_2.4s_ease-out_infinite] group-hover:hidden group-focus-visible:hidden" />
-        <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center font-display text-3xl font-extrabold transition-transform duration-300 group-hover:rotate-[360deg] group-focus-visible:rotate-[360deg]">?</span>
-        <span aria-hidden="true" className="flex max-w-0 items-center gap-2 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 group-hover:max-w-48 group-hover:pr-6 group-hover:opacity-100 group-focus-visible:max-w-48 group-focus-visible:pr-6 group-focus-visible:opacity-100">
-          <Shuffle size={20} /> Surprise me
-        </span>
+      {/* Stays in the corner while the page scrolls */}
+      <button type="button" onClick={start} aria-haspopup="dialog"
+        className="card-in fixed bottom-5 right-5 z-40 flex h-12 items-center gap-2 rounded-full border border-white/15 bg-surface/90 px-5 text-sm font-bold text-cream shadow-lg shadow-black/50 backdrop-blur transition hover:border-amber/60 hover:bg-raised">
+        <Sparkles size={18} className="text-amber" aria-hidden="true" /> Surprise me
       </button>
       <Modal open={open} onClose={close} title="Surprise Me">
         <div className="flex gap-1 rounded-lg bg-raised p-1">
-          {tab('history', 'Watched & saved', !user)}
-          {tab('random', 'Completely random')}
+          {tab('history', 'For you', !user)}
+          {tab('random', 'Random')}
         </div>
         {!user && <p className="mt-2 text-center text-xs text-muted">Log in to get picks based on what you watch and save.</p>}
-        <div className="mt-3 min-h-72">
-          {hand && (
-            <>
-              {hand.note && <p className="text-center text-sm text-muted">{hand.note}</p>}
-              <Shuffler key={round} movies={hand.movies} winner={hand.winner} onAgain={() => pick(mode)} busy={busy} />
-            </>
-          )}
-          {busy && !hand && (
-            <p role="status" className="flex min-h-72 items-center justify-center gap-2 text-sm text-muted">
-              <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> Finding movies…
-            </p>
-          )}
+        <div className="mt-5 min-h-72">
+          {hand && <Reveal key={round} {...hand} onAgain={() => pick(mode)} busy={busy} />}
+          {busy && !hand && <Loading />}
           {error && (
             <div role="alert" className="flex min-h-72 flex-col items-center justify-center gap-3 text-center text-sm text-ember">
               {error}
