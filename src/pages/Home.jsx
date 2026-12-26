@@ -58,7 +58,6 @@ export default function Home() {
             : featured.length > 0 && <HeroBanner movies={featured} />}
 
       <div className="mt-8 space-y-10 sm:space-y-14">
-        <SurpriseMe />
         {/* keyed by account so rows never show another person's data after switching accounts */}
         {user && <PersonalizedRows key={user.id} />}
         <AvailableRow />
@@ -75,6 +74,7 @@ export default function Home() {
           <MovieRow key={g.id} lazy title={g.name} path="/movies/popular" params={{ genre: g.id }} seeAllTo={`/movies?genre=${g.id}`} />
         ))}
       </div>
+      <SurpriseMe />
     </>
   )
 }

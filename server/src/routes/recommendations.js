@@ -3,6 +3,7 @@ import { query } from 'express-validator'
 import { requireAuth } from '../middleware/auth.js'
 import { MAX_ROW_PAGES, trendingByGenre } from '../services/genreTrending.js'
 import { recommendFor } from '../services/recommendations.js'
+import { surpriseFor } from '../services/surprise.js'
 import { queryOf, validate } from '../validators/common.js'
 
 export function createRecommendationsRouter({ tmdb, config }) {
@@ -14,6 +15,11 @@ export function createRecommendationsRouter({ tmdb, config }) {
     res.set('Cache-Control', 'private, no-store')
     const { includeSaved } = queryOf(req)
     res.json(await recommendFor({ user: req.user, tmdb, region: config.tmdb.region || undefined, includeSaved }))
+  })
+  // Suggestions for "Surprise me", based on several watched and saved films.
+  router.get('/surprise', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store')
+    res.json(await surpriseFor({ user: req.user, tmdb }))
   })
   router.get(
     '/trending-genres',

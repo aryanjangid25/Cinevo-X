@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { LoaderCircle, Shuffle } from 'lucide-react'
 import Poster from './Poster'
 import Button from '../ui/Button'
 import Modal from '../ui/Modal'
+import { useAuth } from '../../context/AuthContext'
 import { api, isAbort } from '../../lib/api'
 
-const PAGES = 10 // the 200 best rated films: random, but still worth watching
+const RANDOM_PAGES = 100 // "completely random" draws from the 2,000 most popular films
 let lastPick = null // so two clicks in a row never open the same film
 
 const CARDS = 5
@@ -35,12 +37,14 @@ function Shuffler({ movies, winner, onAgain, busy }) {
 
   return (
     <>
-      <ul className="grid grid-cols-5 gap-2 py-3 sm:gap-3" aria-hidden="true">
+      <ul className="grid grid-cols-5 gap-2 py-3 sm:gap-3">
         {movies.map((m, i) => (
-          <li key={m.id} className="card-in" style={{ animationDelay: `${i * 60}ms` }}>
-            <div className={`aspect-[2/3] overflow-hidden rounded-lg ring-2 transition duration-200 ${i === active ? 'scale-110 ring-amber shadow-lg shadow-amber/25' : 'ring-transparent'} ${i !== active ? (done ? 'opacity-30' : 'opacity-60') : ''}`}>
+          <li key={m.id} className="card-in min-w-0" style={{ animationDelay: `${i * 60}ms` }}>
+            <Link to={`/movie/${m.id}`} aria-label={m.title} title={m.title} inert={!done}
+              className={`block aspect-[2/3] overflow-hidden rounded-lg ring-2 transition duration-200 ${i === active ? 'scale-110 ring-amber shadow-lg shadow-amber/25' : 'ring-transparent'} ${i !== active ? (done ? 'opacity-75 hover:opacity-100' : 'opacity-60') : ''}`}>
               <Poster movie={m} sizes="120px" priority />
-            </div>
+            </Link>
+            {done && <p className="mt-3 line-clamp-2 text-center text-xs text-muted" aria-hidden="true">{m.title}</p>}
           </li>
         ))}
       </ul>
@@ -49,6 +53,8 @@ function Shuffler({ movies, winner, onAgain, busy }) {
           <>
             <span className="block text-sm text-muted">Tonight&apos;s pick</span>
             <span className="block text-lg font-bold text-amber">{movie.title}</span>
+            {movie.match > 0 && <span className="block text-sm font-bold text-cream">{movie.match}% similar</span>}
+            {movie.reason && <span className="block text-xs text-muted">{movie.reason}</span>}
           </>
         ) : <span className="text-sm text-muted">Picking a movie…</span>}
       </p>
@@ -60,59 +66,109 @@ function Shuffler({ movies, winner, onAgain, busy }) {
   )
 }
 
+// New films based on up to five the viewer watched or saved. Returns null when there is nothing to go on.
+async function fromMyFilms(signal) {
+  const { basedOn, results } = await api('/recommendations/surprise', { signal })
+  if (!results.length) return null
+  const count = basedOn.length === 1 ? '1 film' : `${basedOn.length} films`
+  return { list: results, note: `Based on ${count} you watched or saved: ${basedOn.map((f) => f.title).join(', ')}` }
+}
+
+async function anyMovie(signal) {
+  const page = 1 + Math.floor(Math.random() * RANDOM_PAGES)
+  const { results } = await api(`/movies/discover?sort=popularity&page=${page}`, { signal })
+  const today = new Date().toISOString().slice(0, 10)
+  return results.filter((m) => m.releaseDate && m.releaseDate <= today)
+}
+
 export default function SurpriseMe() {
+  const { user } = useAuth()
   const request = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [mode, setMode] = useState('history')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [hand, setHand] = useState(null)
   const [round, setRound] = useState(0)
 
-  // Leaving the page cancels a pick in progress, so it cannot pull the visitor back.
+  // Leaving the page cancels a pick in progress.
   useEffect(() => () => request.current?.abort(), [])
 
-  const pick = async () => {
-    request.current = new AbortController()
+  const pick = async (wanted) => {
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    setMode(wanted)
+    setHand(null)
     setBusy(true)
     setError('')
     try {
-      const page = 1 + Math.floor(Math.random() * PAGES)
-      const { results } = await api(`/movies/top-rated?page=${page}`, { signal: request.current.signal })
-      const next = deal(results)
+      const similar = wanted === 'history' ? await fromMyFilms(controller.signal) : null
+      const list = similar?.list ?? await anyMovie(controller.signal)
+      const next = deal(list)
       if (!next.movies.length) throw new Error('No movie found. Please try again.')
       lastPick = next.movies[next.winner].id
-      setHand(next)
+      const fallback = wanted === 'history' ? 'Watch or save a few films to get personal picks. Here are some random ones.' : ''
+      setHand({ ...next, note: similar?.note ?? fallback })
       setRound((n) => n + 1)
-      setBusy(false)
     } catch (err) {
       if (isAbort(err)) return
       setError(err.message)
-      setBusy(false)
     }
+    if (request.current === controller) setBusy(false)
+  }
+
+  const start = () => {
+    setOpen(true)
+    pick(user ? 'history' : 'random')
   }
 
   const close = () => {
     request.current?.abort()
-    setBusy(false)
+    setOpen(false)
     setHand(null)
   }
 
+  const tab = (value, label, disabled = false) => (
+    <button type="button" onClick={() => pick(value)} disabled={disabled} aria-pressed={mode === value}
+      className={`flex-1 rounded-md px-3 py-2 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${mode === value ? 'bg-amber text-ink' : 'text-muted hover:text-cream'}`}>
+      {label}
+    </button>
+  )
+
   return (
-    <section aria-labelledby="surprise-heading" className="container-page">
-      <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div>
-          <h2 id="surprise-heading" className="text-lg font-bold sm:text-xl">Not sure what to watch?</h2>
-          <p className="mt-1 text-sm text-muted">We will pick a highly rated movie for you.</p>
-          {error && <p role="alert" className="mt-2 text-sm text-ember">{error}</p>}
+    <>
+      {/* Floats above the page, so it stays in view however far the visitor scrolls */}
+      <button type="button" onClick={start} aria-haspopup="dialog"
+        className="card-in fixed bottom-5 right-5 z-40 flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-amber to-ember px-6 font-bold text-ink shadow-xl shadow-amber/30 ring-1 ring-white/30 transition hover:scale-105 hover:brightness-110 active:scale-95">
+        <Shuffle size={20} aria-hidden="true" /> Surprise me
+      </button>
+      <Modal open={open} onClose={close} title="Surprise Me">
+        <div className="flex gap-1 rounded-lg bg-raised p-1">
+          {tab('history', 'Watched & saved', !user)}
+          {tab('random', 'Completely random')}
         </div>
-        <Button size="lg" onClick={pick} disabled={busy} className="shrink-0">
-          {busy ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Shuffle size={18} aria-hidden="true" />}
-          Surprise me
-        </Button>
-      </div>
-      <Modal open={hand !== null} onClose={close} title="Surprise Me">
-        {hand && <Shuffler key={round} movies={hand.movies} winner={hand.winner} onAgain={pick} busy={busy} />}
-        {error && <p role="alert" className="mt-3 text-center text-sm text-ember">{error}</p>}
+        {!user && <p className="mt-2 text-center text-xs text-muted">Log in to get picks based on what you watch and save.</p>}
+        <div className="mt-3 min-h-72">
+          {hand && (
+            <>
+              {hand.note && <p className="text-center text-sm text-muted">{hand.note}</p>}
+              <Shuffler key={round} movies={hand.movies} winner={hand.winner} onAgain={() => pick(mode)} busy={busy} />
+            </>
+          )}
+          {busy && !hand && (
+            <p role="status" className="flex min-h-72 items-center justify-center gap-2 text-sm text-muted">
+              <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> Finding movies…
+            </p>
+          )}
+          {error && (
+            <div role="alert" className="flex min-h-72 flex-col items-center justify-center gap-3 text-center text-sm text-ember">
+              {error}
+              <Button variant="secondary" size="sm" onClick={() => pick(mode)}>Try again</Button>
+            </div>
+          )}
+        </div>
       </Modal>
-    </section>
+    </>
   )
 }
