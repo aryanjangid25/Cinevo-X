@@ -131,17 +131,21 @@ export default function SurpriseMe() {
 
   const tab = (value, label, disabled = false) => (
     <button type="button" onClick={() => pick(value)} disabled={disabled} aria-pressed={mode === value}
-      className={`flex-1 rounded-md px-3 py-2 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${mode === value ? 'bg-amber text-ink' : 'text-muted hover:text-cream'}`}>
+      className={`flex-1 rounded-md px-1 py-2 text-xs font-bold transition sm:px-3 sm:text-sm disabled:cursor-not-allowed disabled:opacity-40 ${mode === value ? 'bg-amber text-ink' : 'text-muted hover:text-cream'}`}>
       {label}
     </button>
   )
 
   return (
     <>
-      {/* Floats above the page, so it stays in view however far the visitor scrolls */}
-      <button type="button" onClick={start} aria-haspopup="dialog"
-        className="card-in fixed bottom-5 right-5 z-40 flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-amber to-ember px-6 font-bold text-ink shadow-xl shadow-amber/30 ring-1 ring-white/30 transition hover:scale-105 hover:brightness-110 active:scale-95">
-        <Shuffle size={20} aria-hidden="true" /> Surprise me
+      {/* A "?" circle floating above the page. Hover or keyboard focus opens it into the full button. */}
+      <button type="button" onClick={start} aria-haspopup="dialog" aria-label="Surprise me"
+        className="group card-in fixed bottom-5 right-5 z-40 flex h-14 min-w-14 items-center justify-center rounded-full bg-gradient-to-r from-amber to-ember font-bold text-ink shadow-xl shadow-amber/30 ring-1 ring-white/30 transition hover:brightness-110 active:scale-95">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-amber motion-safe:animate-[pulse-ring_2.4s_ease-out_infinite] group-hover:hidden group-focus-visible:hidden" />
+        <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center font-display text-3xl font-extrabold transition-transform duration-300 group-hover:rotate-[360deg] group-focus-visible:rotate-[360deg]">?</span>
+        <span aria-hidden="true" className="flex max-w-0 items-center gap-2 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 group-hover:max-w-48 group-hover:pr-6 group-hover:opacity-100 group-focus-visible:max-w-48 group-focus-visible:pr-6 group-focus-visible:opacity-100">
+          <Shuffle size={20} /> Surprise me
+        </span>
       </button>
       <Modal open={open} onClose={close} title="Surprise Me">
         <div className="flex gap-1 rounded-lg bg-raised p-1">
