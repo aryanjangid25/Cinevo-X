@@ -163,7 +163,7 @@ describe('hostile input is rejected by validation, never reaches the database', 
   const NO_QUERY = new Set(['GET /api/available/ids', 'GET /api/available/:tmdbId', 'GET /api/categories', 'GET /api/watchlist/ids', 'GET /api/auth/me', 'GET /api/admin/overview',
     'GET /api/admin/analytics', 'GET /api/users/me', 'GET /api/catalog/movies/tmdb/:tmdbId', 'GET /api/catalog/movies/:id', 'GET /api/history/:tmdbId',
     'GET /api/video-assets/:id', 'GET /api/video-assets/:id/subtitles', 'GET /api/users/:id', 'GET /api/uploads/:id', 'GET /api/playback/:tmdbId', 'GET /api/playback/:tmdbId/subtitles/:subId',
-    'GET /api/recommendations', 'GET /api/admin/tmdb/:tmdbId/images', 'GET /api/watch-party/rooms/:id'])
+    'GET /api/recommendations', 'GET /api/recommendations/surprise', 'GET /api/admin/tmdb/:tmdbId/images', 'GET /api/watch-party/rooms/:id'])
   for (const { method, template } of table.filter((r) => r.method === 'GET')) {
     const key = `${method} ${template}`
     if (NO_QUERY.has(key)) continue
