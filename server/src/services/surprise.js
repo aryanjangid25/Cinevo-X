@@ -5,7 +5,7 @@ import { similarities } from './contentSimilarity.js'
 
 const DAY = 24 * 60 * 60 * 1000
 export const SEEDS = 5 // films each suggestion is based on (fewer only when the person has fewer)
-const COMPARED = 20 // best candidates that get a content similarity score
+const COMPARED = 40 // best candidates that get a content similarity score: enough for several hands of five
 const DETAILS = { append_to_response: 'credits,keywords' }
 
 // Recent watches and saves take turns, so both lists count even when one is much busier.
