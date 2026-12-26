@@ -3,6 +3,7 @@ import MovieCarousel from '../components/movie/MovieCarousel'
 import MoodPicker from '../components/movie/MoodPicker'
 import MovieRow from '../components/movie/MovieRow'
 import PersonalizedRows from '../components/movie/PersonalizedRows'
+import SurpriseMe from '../components/movie/SurpriseMe'
 import AvailableCard from '../components/movie/AvailableCard'
 import { HeroSkeleton } from '../components/movie/MovieSkeletons'
 import ErrorState from '../components/ui/ErrorState'
@@ -57,6 +58,7 @@ export default function Home() {
             : featured.length > 0 && <HeroBanner movies={featured} />}
 
       <div className="mt-8 space-y-10 sm:space-y-14">
+        <SurpriseMe />
         {/* keyed by account so rows never show another person's data after switching accounts */}
         {user && <PersonalizedRows key={user.id} />}
         <AvailableRow />
