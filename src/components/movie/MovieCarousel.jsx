@@ -4,11 +4,13 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import MovieCard from './MovieCard'
 import { CarouselSkeleton } from './MovieSkeletons'
 import ErrorState from '../ui/ErrorState'
+import useInView from '../../hooks/useInView'
 
 const arrow = 'grid size-9 place-items-center rounded-lg border border-line bg-surface transition hover:bg-raised disabled:cursor-default disabled:opacity-30'
 
 export default function MovieCarousel({ title, movies = [], loading = false, error = null, onRetry, seeAllTo, onRemove, removeLabel, subtitle, action, Card = MovieCard }) {
   const track = useRef(null)
+  const [revealRef, visible] = useInView({ rootMargin: '0px' })
   const [edges, setEdges] = useState({ start: true, end: true })
 
   const update = useCallback(() => {
@@ -30,7 +32,7 @@ export default function MovieCarousel({ title, movies = [], loading = false, err
   if (!loading && !error && !movies.length) return null
 
   return (
-    <section aria-label={title} className="container-page">
+    <section ref={revealRef} aria-label={title} className={`container-page reveal ${visible ? 'is-visible' : ''}`}>
       <div className="mb-3 flex items-end justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-lg font-bold sm:text-2xl">{title}</h2>

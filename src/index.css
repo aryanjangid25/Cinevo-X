@@ -43,3 +43,10 @@
 /* Watch Party reactions (the reduced-motion rule above turns this off) */
 @keyframes party-float { 0% { opacity: 0; transform: translateY(16px) scale(0.8); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-90px); } }
 .party-float { animation: party-float 3.5s ease-out forwards; }
+
+/* Subtle entrance effects (the reduced-motion rule above turns these off too) */
+.reveal { opacity: 0; transform: translateY(16px); transition: opacity .45s ease-out, transform .45s ease-out; }
+.reveal.is-visible { opacity: 1; transform: none; }
+.card-in { animation: rise .35s ease-out backwards; }
+@keyframes bar-grow { from { transform: scaleX(0); } }
+.bar-grow { transform-origin: left; animation: bar-grow .7s cubic-bezier(.22, 1, .36, 1) .2s backwards; }

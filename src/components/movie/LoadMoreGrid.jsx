@@ -15,7 +15,12 @@ export default function LoadMoreGrid({ path, params, errorTitle, emptyText, watc
   return (
     <>
       <div className={GRID_CLASS}>
-        {items.map((m) => <MovieCard key={m.id} movie={m} watchButton={watchButton} />)}
+        {/* Each page of 20 staggers in from its first card; the delay is capped so nothing feels slow. */}
+        {items.map((m, i) => (
+          <div key={m.id} className="card-in min-w-0" style={{ animationDelay: `${Math.min(i % 20, 11) * 35}ms` }}>
+            <MovieCard movie={m} watchButton={watchButton} />
+          </div>
+        ))}
         {loadingMore && Array.from({ length: 6 }, (_, i) => <MovieCardSkeleton key={`s${i}`} />)}
       </div>
       <div className="mt-8 flex flex-col items-center gap-3 text-center" aria-live="polite">

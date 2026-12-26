@@ -10,6 +10,17 @@ import Modal from '../ui/Modal'
 import Button from '../ui/Button'
 import { formatRating, formatYear, hasRating } from '../../lib/format'
 
+function MatchBar({ value, className }) {
+  return (
+    <div className={className}>
+      <p className="font-bold text-amber">{value}% similar</p>
+      <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+        <div className="bar-grow h-full rounded-full bg-amber" style={{ width: `${value}%` }} />
+      </div>
+    </div>
+  )
+}
+
 // Optional extras, used by Continue Watching and Watch History:
 //   movie.progress (0..1)  draws a progress bar over the poster
 //   movie.caption          replaces the rating/date line (e.g. "Watched yesterday")
@@ -61,13 +72,13 @@ export default function MovieCard({ movie, onRemove, removeLabel = 'Remove', wat
           <span className="truncate">{[formatYear(movie), movie.genres?.[0]?.name].filter(Boolean).join(' · ')}</span>
         </p>
       )}
-      {movie.match > 0 && <p className="mt-0.5 text-xs font-bold text-amber">{movie.match}% similar</p>}
+      {movie.match > 0 && <MatchBar value={movie.match} className="mt-1 text-xs" />}
       {movie.reason && <p className="mt-0.5 line-clamp-2 text-xs text-cream/70" title={movie.reason}>{movie.reason}</p>}
       {watchButton && <div className="mt-2"><ListButton movie={movie} short /></div>}
       {preview && (
         <Modal open onClose={() => setPreview(false)} title={movie.title}>
           <MovieMeta movie={movie} />
-          {movie.match > 0 && <p className="mt-3 text-sm font-bold text-amber">{movie.match}% similar</p>}
+          {movie.match > 0 && <MatchBar value={movie.match} className="mt-3 text-sm" />}
           {movie.reason && <p className="mt-3 text-sm font-bold text-amber">{movie.reason}</p>}
           <p className="my-4 leading-relaxed">{movie.overview || 'No synopsis is available for this title yet.'}</p>
           <div className="flex flex-wrap gap-3">
